@@ -69,6 +69,9 @@ class BotRunner:
             asyncio_helper.proxy = BotSetting.proxy_address
             logger.info("🌐 Proxy tunnels are being used!")
 
+        await BotSetting.load_identity()
+        extract_command = plugin_manager.middleware.extract_command
+
         # 注册自定义过滤器（仅保留内部使用的）
         bot.add_custom_filter(CommandInChatFilter())
 
@@ -85,7 +88,10 @@ class BotRunner:
         await event.set_bot_commands(bot, plugin_manager)
 
         # ==================== 核心命令(保留在这里) ====================
-        @bot.message_handler(commands=["start", "help"], chat_types=["private"])
+        @bot.message_handler(
+            func=lambda m: extract_command(m.text) in {"start", "help"},
+            chat_types=["private"],
+        )
         async def listen_help_command(message: types.Message):
             lang = await get_message_language(message)
             await event.listen_help_command(bot, message, plugin_manager, lang)
@@ -122,9 +128,10 @@ class BotRunner:
         # ==================== 插件管理命令 ====================
         @bot.message_handler(
             func=lambda m: (
-                bool(getattr(m, "from_user", None)) and is_bot_admin(m.from_user.id)
+                extract_command(m.text) == "plugin"
+                and bool(getattr(m, "from_user", None))
+                and is_bot_admin(m.from_user.id)
             ),
-            commands=["plugin"],
         )
         async def handle_plugin_command(message: types.Message):
             """插件管理命令"""
@@ -218,7 +225,8 @@ class BotRunner:
 
         # ==================== 插件设置面板（核心命令） ====================
         @bot.message_handler(
-            commands=["plugin_settings"], chat_types=["group", "supergroup"]
+            func=lambda m: extract_command(m.text) == "plugin_settings",
+            chat_types=["group", "supergroup"],
         )
         async def core_plugin_settings(message: types.Message):
             try:
@@ -252,7 +260,10 @@ class BotRunner:
                     pass
 
         # ==================== 语言设置命令（私聊和群组） ====================
-        @bot.message_handler(commands=["language"], chat_types=["private"])
+        @bot.message_handler(
+            func=lambda m: extract_command(m.text) == "language",
+            chat_types=["private"],
+        )
         async def core_private_language(message: types.Message):
             user_id = message.from_user.id
             current = normalize_language(await BotDatabase.get_user_language(user_id))
@@ -265,7 +276,10 @@ class BotRunner:
             )
             await bot.reply_to(message, text, reply_markup=kb)
 
-        @bot.message_handler(commands=["language"], chat_types=["group", "supergroup"])
+        @bot.message_handler(
+            func=lambda m: extract_command(m.text) == "language",
+            chat_types=["group", "supergroup"],
+        )
         async def core_group_language(message: types.Message):
             user_id = message.from_user.id
             chat_id = message.chat.id

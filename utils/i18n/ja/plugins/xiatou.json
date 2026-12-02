@@ -1,6 +1,6 @@
 {
   "meta.description": "テンション低下検出システム（設定されたユーザーにのみ有効）",
-  "command.help.inb": "Inline: @NachoNekoX_bot inb",
+  "command.help.inb": "Inline: {bot_mention} inb",
   "inline.usage_text": "使い方：inb",
   "inline.usage_title": "テンション低下カウント統計 (inb)",
   "inline.usage_description": "使い方：inb",

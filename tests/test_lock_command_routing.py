@@ -1,9 +1,7 @@
 import asyncio
-import os
 from types import SimpleNamespace
 
-os.environ.setdefault("TELEGRAM_BOT_ID", "1")
-os.environ.setdefault("TELEGRAM_BOT_USERNAME", "NachonekoBot")
+import pytest
 
 from app.plugin_system import middleware as middleware_module
 from app.plugin_system.middleware import PluginMiddleware
@@ -20,12 +18,22 @@ def _make_group_message(text: str):
 def test_extract_command_name_keeps_foreign_bot_commands(monkeypatch):
     monkeypatch.setattr(BotSetting, "bot_username", "NachonekoBot")
 
-    assert PluginMiddleware._extract_command("/ping@OtherBot arg") is None
+    assert PluginMiddleware.extract_command("/ping@OtherBot arg") is None
     assert PluginMiddleware._extract_command_name("/ping@OtherBot arg") == "ping"
 
 
-def test_foreign_bot_command_only_runs_wildcard_guard(monkeypatch):
+@pytest.mark.parametrize(
+    ("text", "expected_calls"),
+    [
+        ("/ping@OtherAI example", ["guard"]),
+        ("/ping@nEpNePaI example", ["guard", "ping"]),
+        ("/ping@NachonekoBot example", ["guard", "ping"]),
+        ("/ping example", ["guard", "ping"]),
+    ],
+)
+def test_addressed_command_routing(monkeypatch, text, expected_calls):
     monkeypatch.setattr(BotSetting, "bot_username", "NachonekoBot")
+    monkeypatch.setattr(BotSetting, "active_usernames", ("NepnepAI",))
 
     async def get_language(message):
         return "en"
@@ -60,10 +68,28 @@ def test_foreign_bot_command_only_runs_wildcard_guard(monkeypatch):
     )
 
     executed = asyncio.run(
-        middleware.dispatch_command(
-            object(), _make_group_message("/ping@OtherBot example")
-        )
+        middleware.dispatch_command(object(), _make_group_message(text))
     )
 
-    assert executed == 0
-    assert calls == ["guard"]
+    assert executed == len(expected_calls) - 1
+    assert calls == expected_calls
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("/ping@NEPNEPAI example", "/ping example"),
+        ("/ping example @NepnepAPP", "/ping example"),
+        ("喜报@nepnepagent 示例", "喜报 示例"),
+        ("/ping@NepnepGame", "/ping"),
+        ("/ping@NepnepAISuffix @NepnepAI", "/ping@NepnepAISuffix"),
+        ("/ping@NepnepAI@OtherBot", "/ping@NepnepAI@OtherBot"),
+    ],
+)
+def test_guest_mentions_use_active_usernames(monkeypatch, text, expected):
+    monkeypatch.setattr(
+        BotSetting,
+        "active_usernames",
+        ("NepnepAI", "NepnepApp", "NepnepAgent", "NepnepGame"),
+    )
+    assert PluginMiddleware.normalize_guest_command_text(text) == expected

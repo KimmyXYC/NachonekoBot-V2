@@ -21,7 +21,7 @@ __command_category__ = "network"
 __command_order__ = {"ip": 50}
 __command_descriptions__ = {"ip": "查询 IP 或域名信息"}
 __command_help__ = {
-    "ip": "/ip [IP/Domain] - 查询 IP 或域名信息\nInline: @NachoNekoX_bot ip [IP/Domain]"
+    "ip": "/ip [IP/Domain] - 查询 IP 或域名信息\nInline: {bot_mention} ip [IP/Domain]"
 }
 
 

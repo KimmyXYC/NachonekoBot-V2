@@ -1,7 +1,7 @@
 {
   "meta.description": "銀行カード BIN 照会",
   "command.description.bin": "銀行カード BIN 情報を照会",
-  "command.help.bin": "/bin [Card_BIN] - 銀行カード BIN 情報を照会\nInline: @NachoNekoX_bot bin [Card_BIN]",
+  "command.help.bin": "/bin [Card_BIN] - 銀行カード BIN 情報を照会\nInline: {bot_mention} bin [Card_BIN]",
   "error.invalid_bin_parameter": "パラメータが無効です。4〜8桁の数字のBIN番号を指定してください。",
   "prompt.valid_bin_required": "有効なBIN番号（4〜8桁の数字）を入力してください。",
   "error.bin_not_found": "エラーが発生しました～ 該当するカードのBINが存在しません",

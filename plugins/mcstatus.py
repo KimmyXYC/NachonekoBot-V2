@@ -23,9 +23,9 @@ __command_descriptions__ = {
     "mcbe": "查询 Minecraft 基岩版服务器状态",
 }
 __command_help__ = {
-    "mc": "/mc [服务器地址:端口] - 查询 Minecraft 服务器状态（自动识别 Java 版/基岩版）\nInline: @NachoNekoX_bot mc [服务器地址:端口]",
-    "mcje": "/mcje [服务器地址:端口] - 查询 Minecraft Java 版服务器状态\nInline: @NachoNekoX_bot mcje [服务器地址:端口]",
-    "mcbe": "/mcbe [服务器地址:端口] - 查询 Minecraft 基岩版服务器状态\nInline: @NachoNekoX_bot mcbe [服务器地址:端口]",
+    "mc": "/mc [服务器地址:端口] - 查询 Minecraft 服务器状态（自动识别 Java 版/基岩版）\nInline: {bot_mention} mc [服务器地址:端口]",
+    "mcje": "/mcje [服务器地址:端口] - 查询 Minecraft Java 版服务器状态\nInline: {bot_mention} mcje [服务器地址:端口]",
+    "mcbe": "/mcbe [服务器地址:端口] - 查询 Minecraft 基岩版服务器状态\nInline: {bot_mention} mcbe [服务器地址:端口]",
 }
 
 

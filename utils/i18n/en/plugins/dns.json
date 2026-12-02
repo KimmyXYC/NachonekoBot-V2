@@ -1,7 +1,7 @@
 {
   "meta.description": "DNS record lookup",
   "command.description.dns": "Query DNS records",
-  "command.help.dns": "/dns [Domain] [Record_Type] - Query DNS records\nInline: @NachoNekoX_bot dns [Domain] [Record_Type]",
+  "command.help.dns": "/dns [Domain] [Record_Type] - Query DNS records\nInline: {bot_mention} dns [Domain] [Record_Type]",
   "status.dns_querying": "Querying {record_type} records for {domain}...",
   "inline.usage_text": "Usage: dns [Domain] [Record_Type] (Record_Type optional, default A)",
   "inline.usage_title": "DNS Lookup",

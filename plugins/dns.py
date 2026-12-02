@@ -22,7 +22,7 @@ __command_category__ = "network"
 __command_order__ = {"dns": 40}
 __command_descriptions__ = {"dns": "查询 DNS 记录"}
 __command_help__ = {
-    "dns": "/dns [Domain] [Record_Type] - 查询 DNS 记录\nInline: @NachoNekoX_bot dns [Domain] [Record_Type]"
+    "dns": "/dns [Domain] [Record_Type] - 查询 DNS 记录\nInline: {bot_mention} dns [Domain] [Record_Type]"
 }
 
 

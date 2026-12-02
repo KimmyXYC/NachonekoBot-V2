@@ -21,7 +21,7 @@ __command_descriptions__ = {
 }
 __command_help__ = {
     "dnsapi": "/dnsapi [Domain] [Record_Type] - 使用 API 查询 DNS 记录\n"
-              "Inline: @NachoNekoX_bot dnsapi [Domain] [Record_Type]"
+              "Inline: {bot_mention} dnsapi [Domain] [Record_Type]"
 }
 
 

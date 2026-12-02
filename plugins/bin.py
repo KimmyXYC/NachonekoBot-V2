@@ -25,7 +25,7 @@ __command_category__ = "query"
 __command_order__ = {"bin": 120}
 __command_descriptions__ = {"bin": "查询银行卡 BIN 信息"}
 __command_help__ = {
-    "bin": "/bin [Card_BIN] - 查询银行卡 BIN 信息\nInline: @NachoNekoX_bot bin [Card_BIN]"
+    "bin": "/bin [Card_BIN] - 查询银行卡 BIN 信息\nInline: {bot_mention} bin [Card_BIN]"
 }
 
 MASTERCARD_BIN_URL = "https://btr-reference-app.herokuapp.com/bins"

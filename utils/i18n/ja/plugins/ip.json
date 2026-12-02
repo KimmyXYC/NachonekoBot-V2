@@ -1,7 +1,7 @@
 {
   "meta.description": "IPアドレス照会",
   "command.description.ip": "IP/ドメイン情報を照会",
-  "command.help.ip": "/ip [IP/Domain] - IP またはドメイン情報を照会\nInline: @NachoNekoX_bot ip [IP/Domain]",
+  "command.help.ip": "/ip [IP/Domain] - IP またはドメイン情報を照会\nInline: {bot_mention} ip [IP/Domain]",
   "error.request_failed": "リクエストが失敗しました: `{reason}`",
   "label.query_target": "照会対象:  `{target}`\n",
   "label.resolved_target": "解決アドレス:  `{target}`\n",

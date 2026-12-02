@@ -21,7 +21,7 @@ __command_category__ = "network"
 __command_order__ = {"icp": 80}
 __command_descriptions__ = {"icp": "查询域名 ICP 备案信息"}
 __command_help__ = {
-    "icp": "/icp [Domain] - 查询域名 ICP 备案信息\nInline: @NachoNekoX_bot icp [Domain]"
+    "icp": "/icp [Domain] - 查询域名 ICP 备案信息\nInline: {bot_mention} icp [Domain]"
 }
 
 

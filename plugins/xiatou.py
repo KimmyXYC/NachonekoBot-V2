@@ -22,7 +22,7 @@ __description__ = "下头检测系统（仅对配置用户生效）"
 __commands__ = []  # 这个插件通过过滤器和配置触发，不是命令
 
 # 隐藏功能：/inb 与 inline inb（用于统计）
-__command_help__ = {"inb": "Inline: @NachoNekoX_bot inb"}
+__command_help__ = {"inb": "Inline: {bot_mention} inb"}
 
 
 # ==================== 数据库初始化 ====================
@@ -287,7 +287,6 @@ async def register_handlers(bot, middleware, plugin_name):
         chat_types=["private", "group", "supergroup"],
     )
 
-    # Inline: @NachoNekoX_bot inb
     middleware.register_inline_handler(
         callback=handle_inb_inline_query,
         plugin_name=plugin_name,

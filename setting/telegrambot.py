@@ -4,17 +4,15 @@
 # @Software: PyCharm
 from typing import Optional
 
-import requests
 from dotenv import load_dotenv
 from loguru import logger
-from pydantic import Field, model_validator
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from telebot import asyncio_helper
 
 
 class TelegramBot(BaseSettings):
-    """
-    代理设置
-    """
+    """Telegram 配置与启动时获取的机器人身份。"""
 
     token: Optional[str] = Field(None, validation_alias="TELEGRAM_BOT_TOKEN")
     proxy_address: Optional[str] = Field(
@@ -23,45 +21,31 @@ class TelegramBot(BaseSettings):
     bot_link: Optional[str] = Field(None, validation_alias="TELEGRAM_BOT_LINK")
     bot_id: Optional[str] = Field(None, validation_alias="TELEGRAM_BOT_ID")
     bot_username: Optional[str] = Field(None, validation_alias="TELEGRAM_BOT_USERNAME")
+    active_usernames: tuple[str, ...] = ()
     model_config = SettingsConfigDict(
         env_file=".env", env_file_encoding="utf-8", extra="ignore"
     )
 
-    @model_validator(mode="after")
-    def bot_validator(self):
-        if self.proxy_address:
-            logger.success(f"TelegramBot proxy was set to {self.proxy_address}")
-        if self.token is None:
-            logger.info("\n🍀Check:Telegrambot token is empty")
-        if self.bot_id is None and self.token:
-            try:
-                from telebot import TeleBot
+    async def load_identity(self) -> None:
+        # 锁定的 SDK 版本会将 getMe 转成 User，丢弃 active_usernames。
+        identity = await asyncio_helper.get_me(self.token)
+        active_usernames = tuple(identity.get("active_usernames") or ())
+        username = identity.get("username") or next(iter(active_usernames), None)
+        self.bot_id = str(identity["id"])
+        self.bot_username = username
+        self.active_usernames = active_usernames
+        self.bot_link = f"https://t.me/{username}" if username else None
+        logger.success(
+            f"🍀TelegramBot Init Connection Success --bot_name {username} --bot_id {self.bot_id}"
+        )
 
-                # 创建 Bot
-                if self.proxy_address is not None:
-                    from telebot import apihelper
-
-                    if "socks5://" in self.proxy_address:
-                        self.proxy_address = self.proxy_address.replace(
-                            "socks5://", "socks5h://"
-                        )
-                    apihelper.proxy = {"https": self.proxy_address}
-                _bot = TeleBot(token=self.token).get_me()
-                self.bot_id = str(_bot.id)
-                self.bot_username = _bot.username
-                self.bot_link = f"https://t.me/{self.bot_username}"
-            except requests.exceptions.ConnectTimeout:
-                logger.error(
-                    "\n🍀TelegramBot Connect Error --error ConnectTimeout, Please Check Your Network To Telegram"
-                )
-                raise requests.exceptions.ConnectTimeout
-            except Exception as e:
-                logger.error(f"\n🍀TelegramBot Connect Error --error {e}")
-            else:
-                logger.success(
-                    f"🍀TelegramBot Init Connection Success --bot_name {self.bot_username} --bot_id {self.bot_id}"
-                )
-        return self
+    @property
+    def command_usernames(self) -> set[str]:
+        return {
+            username.lstrip("@").casefold()
+            for username in (self.bot_username, *self.active_usernames)
+            if username
+        }
 
     @property
     def available(self):

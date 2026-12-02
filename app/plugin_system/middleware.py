@@ -155,7 +155,7 @@ class PluginMiddleware:
         if not message.text or not message.text.startswith("/"):
             return 0
 
-        command = self._extract_command(message.text)
+        command = self.extract_command(message.text)
         command_name = command or self._extract_command_name(message.text)
         if not command_name:
             return 0
@@ -242,7 +242,7 @@ class PluginMiddleware:
         except Exception:
             pass
 
-        command = self._extract_command(normalized_text)
+        command = self.extract_command(normalized_text)
         if not command:
             return 0
 
@@ -472,41 +472,40 @@ class PluginMiddleware:
     def normalize_guest_command_text(text: str) -> str:
         """清理 Guest Mode 中尾随/命令内的 @BotName mention。"""
         text = (text or "").strip()
-        username = (BotSetting.bot_username or "").lstrip("@")
-        if not text or not username:
+        usernames = BotSetting.command_usernames
+        if not text or not usernames:
             return text
 
+        targets = "|".join(re.escape(username) for username in sorted(usernames))
         # /cmd@BotName args -> /cmd args
         text = re.sub(
-            rf"(?i)^/([A-Za-z0-9_]+)@{re.escape(username)}\b",
+            rf"(?i)^/([A-Za-z0-9_]+)@(?:{targets})(?=\s|$)",
             r"/\1",
             text,
         )
         # /cmd args @BotName -> /cmd args；喜报@BotName 文本 -> 喜报 文本
-        text = re.sub(rf"(?i)@{re.escape(username)}\b", " ", text)
+        text = re.sub(
+            rf"(?i)(?<![A-Za-z0-9_@])@(?:{targets})(?![A-Za-z0-9_@])", " ", text
+        )
         return re.sub(r"\s+", " ", text).strip()
 
     @staticmethod
-    def _extract_command(text: str | None) -> str | None:
+    def extract_command(text: str | None) -> str | None:
         if not text or not text.startswith("/"):
             return None
 
         raw_command = text.split()[0][1:]
-        if "@" in raw_command:
-            command_part, mentioned_bot = raw_command.split("@", 1)
-            if BotSetting.bot_username:
-                if mentioned_bot.lower() != BotSetting.bot_username.lower():
-                    return None
-            return command_part.lower()
-
-        return raw_command.lower()
+        command, separator, username = raw_command.partition("@")
+        if separator and username.casefold() not in BotSetting.command_usernames:
+            return None
+        return command.lower() or None
 
     @staticmethod
     def _extract_command_name(text: str | None) -> str | None:
         """提取命令名，不因命令指向其他 bot 而丢弃。
 
         该结果仅用于 ``*`` 命令守卫；普通命令处理器仍使用
-        :meth:`_extract_command`，不会响应发给其他 bot 的命令。
+        :meth:`extract_command`，不会响应发给其他 bot 的命令。
         """
         if not text or not text.startswith("/"):
             return None

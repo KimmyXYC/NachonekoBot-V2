@@ -1,7 +1,7 @@
 {
   "meta.description": "DNS 记录查询",
   "command.description.dns": "查询 DNS 记录",
-  "command.help.dns": "/dns [Domain] [Record_Type] - 查询 DNS 记录\nInline: @NachoNekoX_bot dns [Domain] [Record_Type]",
+  "command.help.dns": "/dns [Domain] [Record_Type] - 查询 DNS 记录\nInline: {bot_mention} dns [Domain] [Record_Type]",
   "status.dns_querying": "正在查询 {domain} 的 {record_type} 记录...",
   "inline.usage_text": "用法：dns [Domain] [Record_Type]（Record_Type 可选，默认 A）",
   "inline.usage_title": "DNS 查询",

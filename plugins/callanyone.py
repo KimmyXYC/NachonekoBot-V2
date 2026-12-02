@@ -23,9 +23,9 @@ __command_descriptions__ = {
     "callpolice": "呼叫警察",
 }
 __command_help__ = {
-    "calldoctor": "/calldoctor - 呼叫医生\nInline: @NachoNekoX_bot calldoctor",
-    "callmtf": "/callmtf - 呼叫 MTF\nInline: @NachoNekoX_bot callmtf",
-    "callpolice": "/callpolice - 呼叫警察\nInline: @NachoNekoX_bot callpolice",
+    "calldoctor": "/calldoctor - 呼叫医生\nInline: {bot_mention} calldoctor",
+    "callmtf": "/callmtf - 呼叫 MTF\nInline: {bot_mention} callmtf",
+    "callpolice": "/callpolice - 呼叫警察\nInline: {bot_mention} callpolice",
 }
 
 

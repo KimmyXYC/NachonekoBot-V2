@@ -1,7 +1,7 @@
 {
   "meta.description": "ICP 備案查詢",
   "command.description.icp": "查詢網域 ICP 備案資訊",
-  "command.help.icp": "/icp [Domain] - 查詢網域 ICP 備案資訊\nInline: @NachoNekoX_bot icp [Domain]",
+  "command.help.icp": "/icp [Domain] - 查詢網域 ICP 備案資訊\nInline: {bot_mention} icp [Domain]",
   "error.request_failed": "請求失敗: `{reason}`",
   "result.not_recorded": "查詢目標:  `{domain}`\n備案狀態:  `未備案`",
   "result.record_item": "網域:  `{domain}`\n備案號:  `{licence}`\n備案主體:  `{unit_name}`\n備案性質:  `{nature_name}`\n備案時間:  `{update_time}`\n\n",

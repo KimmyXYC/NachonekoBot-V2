@@ -6,7 +6,6 @@
 import base64
 import json
 import os
-import re
 
 import aiohttp
 from loguru import logger
@@ -54,12 +53,6 @@ def _get_ocr_config() -> dict:
             conf.get("use_textline_orientation", False)
         ),
     }
-
-
-def _is_ocr_command(raw: str) -> bool:
-    if not raw:
-        return False
-    return bool(re.match(r"^/ocr(?:@[A-Za-z0-9_]+)?(?:\s+[\s\S]*)?$", raw.strip()))
 
 
 def _get_source_kind(message: types.Message) -> str | None:
@@ -269,10 +262,6 @@ async def _process_ocr(bot, message: types.Message, source_message: types.Messag
 
 async def register_handlers(bot, middleware, plugin_name):
     async def ocr_command_handler(bot, message: types.Message):
-        if not _is_ocr_command(message.text or ""):
-            await bot.reply_to(message, _t("error.ocr_invalid_format"))
-            return
-
         reply = getattr(message, "reply_to_message", None)
         if not reply or not _is_supported_message(reply):
             await bot.reply_to(
@@ -284,19 +273,12 @@ async def register_handlers(bot, middleware, plugin_name):
         await _process_ocr(bot, message, reply)
 
     def caption_ocr_filter(message: types.Message) -> bool:
-        try:
-            if message.content_type not in ("photo", "document"):
-                return False
-            if not _is_supported_message(message):
-                return False
-            caption = (getattr(message, "caption", "") or "").strip()
-            return _is_ocr_command(caption)
-        except Exception:
-            return False
+        caption = (getattr(message, "caption", "") or "").strip()
+        return middleware.extract_command(caption) == "ocr" and _is_supported_message(
+            message
+        )
 
     async def ocr_caption_handler(bot, message: types.Message):
-        if not _is_ocr_command((message.caption or "").strip()):
-            return
         await _process_ocr(bot, message, message)
 
     middleware.register_command_handler(

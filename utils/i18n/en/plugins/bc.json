@@ -1,7 +1,7 @@
 {
   "meta.description": "Currency converter (supports multiple fiat rate sources and crypto)",
   "command.description.bc": "Convert currencies (multiple fiat rate sources + crypto)",
-  "command.help.bc": "/bc [Amount] [Currency_From] [Currency_To] - Convert currencies (fiat supports multiple rate sources: EU/UnionPay/Mastercard/Visa)\nInline: @NachoNekoX_bot bc [Amount] [Currency_From] [Currency_To]",
+  "command.help.bc": "/bc [Amount] [Currency_From] [Currency_To] - Convert currencies (fiat supports multiple rate sources: EU/UnionPay/Mastercard/Visa)\nInline: {bot_mention} bc [Amount] [Currency_From] [Currency_To]",
   "error.amount_invalid": "The amount must be a valid number",
   "inline.usage_text": "Usage: bc <amount> <currency_from> <currency_to>\nExample: bc 100 USD EUR",
   "inline.usage_title": "Currency Converter (bc)",

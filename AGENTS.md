@@ -19,11 +19,12 @@
 - README mentions `conf_dir/settings.toml.example`, but this repo only has `conf_dir/settings.toml`; do not assume the example file exists.
 - Do not print or copy values from local `.env` or `conf_dir/config.yaml`; the checked-in example files are safe references.
 - PostgreSQL is required. Docker Compose uses `postgres:15-alpine`, mounts `database_setup.sql`, and expects app DB settings under `database:` in `conf_dir/config.yaml`.
-- `setting/telegrambot.py` may call Telegram `get_me()` at import time if `.env` has a token but no `TELEGRAM_BOT_ID`; tests/offline scripts should monkeypatch or set bot id/username to avoid unexpected network calls.
+- `BotRunner.run()` fetches the bot ID, username, and active aliases from Telegram before loading plugins. Importing `setting/telegrambot.py` is offline.
 
 ## Plugin conventions
 - New-style plugins implement `async register_handlers(bot, middleware, plugin_name)`; the loader still accepts legacy `register_handlers(bot)`.
 - Common metadata: `__plugin_name__`, `__version__`, `__commands__`, `__command_category__`, `__command_descriptions__`, `__command_help__`.
+- Use `{bot_mention}` in inline help examples to display the bot's current username.
 - Optional hooks/flags: `__toggleable__` registers a per-group setting column; `__display_name__` names toggleable plugins; `setup_database(conn_pool)` runs before handler registration; `__scheduled_jobs__` registers cron jobs.
 - Middleware handler priority is higher-first; command/message/callback/inline handlers can set `stop_propagation` and `guest_supported`.
 - Scheduler cron support is intentionally limited to five fields where day/month/weekday must be `*`; only minute/hour are parsed.

@@ -1,7 +1,7 @@
 {
   "meta.description": "货币换算工具（支持多法币汇率源与加密货币）",
   "command.description.bc": "货币换算",
-  "command.help.bc": "/bc [Amount] [Currency_From] [Currency_To] - 货币换算（法币支持欧盟/银联/Mastercard/Visa 多汇率源）\nInline: @NachoNekoX_bot bc [Amount] [Currency_From] [Currency_To]",
+  "command.help.bc": "/bc [Amount] [Currency_From] [Currency_To] - 货币换算（法币支持欧盟/银联/Mastercard/Visa 多汇率源）\nInline: {bot_mention} bc [Amount] [Currency_From] [Currency_To]",
   "error.amount_invalid": "数量必须是有效数字。",
   "inline.usage_text": "使用方法: bc <数量> <币种1> <币种2>\n例如: bc 100 USD EUR",
   "inline.usage_title": "货币转换 (bc)",

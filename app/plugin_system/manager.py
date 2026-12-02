@@ -12,6 +12,7 @@ from typing import List, Optional, Dict
 from loguru import logger
 
 from .models import LocalPlugin, plugins_path
+from setting.telegrambot import BotSetting
 from utils.postgres import BotDatabase
 from utils.i18n import plugin_t
 
@@ -400,6 +401,7 @@ class PluginManager:
         返回: List of dicts with 'command', 'description', 'help_text'
         """
         commands_info = []
+        bot_mention = f"@{BotSetting.bot_username}" if BotSetting.bot_username else ""
 
         for plugin in self.plugins:
             if not plugin.status:
@@ -457,7 +459,9 @@ class PluginManager:
                             {
                                 "command": cmd,
                                 "description": description,
-                                "help_text": help_text,
+                                "help_text": help_text.replace(
+                                    "{bot_mention}", bot_mention
+                                ),
                                 "plugin": plugin.name,
                                 "category": category,
                                 "category_priority": COMMAND_CATEGORY_PRIORITY[
@@ -480,7 +484,9 @@ class PluginManager:
                                 {
                                     "command": key,
                                     "description": "",
-                                    "help_text": help_text,
+                                    "help_text": help_text.replace(
+                                        "{bot_mention}", bot_mention
+                                    ),
                                     "plugin": plugin.name,
                                     "category": category,
                                     "category_priority": COMMAND_CATEGORY_PRIORITY[
@@ -513,6 +519,7 @@ class PluginManager:
         返回: List[{ 'command': str, 'help_text': str, 'plugin': str }]
         """
         inline_info: List[dict] = []
+        bot_mention = f"@{BotSetting.bot_username}" if BotSetting.bot_username else ""
 
         for plugin in self.plugins:
             if not plugin.status:
@@ -541,7 +548,9 @@ class PluginManager:
                     inline_info.append(
                         {
                             "command": str(cmd),
-                            "help_text": help_text,
+                            "help_text": help_text.replace(
+                                "{bot_mention}", bot_mention
+                            ),
                             "plugin": plugin.name,
                         }
                     )

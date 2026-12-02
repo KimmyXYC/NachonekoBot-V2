@@ -1,7 +1,7 @@
 {
   "meta.description": "銀行卡 BIN 查詢",
   "command.description.bin": "查詢銀行卡 BIN 資訊",
-  "command.help.bin": "/bin [Card_BIN] - 查詢銀行卡 BIN 資訊\nInline: @NachoNekoX_bot bin [Card_BIN]",
+  "command.help.bin": "/bin [Card_BIN] - 查詢銀行卡 BIN 資訊\nInline: {bot_mention} bin [Card_BIN]",
   "error.invalid_bin_parameter": "參數無效，請提供 4 到 8 位數字的 BIN 號。",
   "prompt.valid_bin_required": "請提供有效的 BIN 號（4 到 8 位數字）。",
   "error.bin_not_found": "出錯了嗚嗚嗚 ~ 目標卡頭不存在",

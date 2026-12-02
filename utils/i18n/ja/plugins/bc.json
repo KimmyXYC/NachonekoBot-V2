@@ -1,7 +1,7 @@
 {
   "meta.description": "通貨換算ツール（複数の法定通貨レートソースおよび暗号通貨対応）",
   "command.description.bc": "通貨換算",
-  "command.help.bc": "/bc [Amount] [Currency_From] [Currency_To] - 通貨換算（法定通貨はEU/銀聯/Mastercard/Visa 複数レートソース対応）\nInline: @NachoNekoX_bot bc [Amount] [Currency_From] [Currency_To]",
+  "command.help.bc": "/bc [Amount] [Currency_From] [Currency_To] - 通貨換算（法定通貨はEU/銀聯/Mastercard/Visa 複数レートソース対応）\nInline: {bot_mention} bc [Amount] [Currency_From] [Currency_To]",
   "error.amount_invalid": "数量は有効な数字である必要があります。",
   "inline.usage_text": "使い方: bc <金額> <通貨1> <通貨2>\n例: bc 100 USD EUR",
   "inline.usage_title": "通貨換算 (bc)",

@@ -21,7 +21,7 @@ __command_category__ = "network"
 __command_order__ = {"whois": 60}
 __command_descriptions__ = {"whois": "查询 Whois 信息"}
 __command_help__ = {
-    "whois": "/whois [Domain] - 查询 Whois 信息\nInline: @NachoNekoX_bot whois [Domain]"
+    "whois": "/whois [Domain] - 查询 Whois 信息\nInline: {bot_mention} whois [Domain]"
 }
 
 

@@ -1,7 +1,7 @@
 {
   "meta.description": "IP 位址查詢",
   "command.description.ip": "查詢 IP/網域資訊",
-  "command.help.ip": "/ip [IP/Domain] - 查詢 IP 或網域資訊\nInline: @NachoNekoX_bot ip [IP/Domain]",
+  "command.help.ip": "/ip [IP/Domain] - 查詢 IP 或網域資訊\nInline: {bot_mention} ip [IP/Domain]",
   "error.request_failed": "請求失敗: `{reason}`",
   "label.query_target": "查詢目標:  `{target}`\n",
   "label.resolved_target": "解析位址:  `{target}`\n",

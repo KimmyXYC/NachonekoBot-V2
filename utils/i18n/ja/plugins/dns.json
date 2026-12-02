@@ -1,7 +1,7 @@
 {
   "meta.description": "DNS レコード照会",
   "command.description.dns": "DNS レコードを照会",
-  "command.help.dns": "/dns [Domain] [Record_Type] - DNS レコードを照会\nInline: @NachoNekoX_bot dns [Domain] [Record_Type]",
+  "command.help.dns": "/dns [Domain] [Record_Type] - DNS レコードを照会\nInline: {bot_mention} dns [Domain] [Record_Type]",
   "status.dns_querying": "{domain} の {record_type} レコードを照会中...",
   "inline.usage_text": "使い方：dns [Domain] [Record_Type]（Record_Typeはオプション、デフォルトはA）",
   "inline.usage_title": "DNS 照会",
