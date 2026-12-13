@@ -1,10 +1,21 @@
 import asyncio
 import base64
 from collections import OrderedDict
+from pathlib import Path
 
 from aiohttp import web
 from loguru import logger
 from utils.postgres import BotDatabase as db
+from utils.yaml import BotConfig
+
+MAX_PREVIEW_BYTES = 512 * 1024
+
+
+def _read_local_media(path: Path) -> bytes:
+    if not path.is_file():
+        raise FileNotFoundError
+    with path.open("rb") as stream:
+        return stream.read(MAX_PREVIEW_BYTES + 1)
 
 
 class Rankings:
@@ -21,10 +32,26 @@ class Rankings:
             try:
                 async with asyncio.timeout(5):
                     file = await self.bot.get_file(file_id)
-                    if (file.file_size or 0) > 512 * 1024:
+                    if not file.file_path or (file.file_size or 0) > MAX_PREVIEW_BYTES:
                         return None
-                    data = await self.bot.download_file(file.file_path)
-                if len(data) > 512 * 1024:
+                    # Only getFile from the configured local Bot API may supply a disk path.
+                    path = Path(file.file_path)
+                    if path.is_absolute():
+                        config = BotConfig.get("botapi") or {}
+                        if not (config.get("enable") and config.get("api_server")):
+                            return None
+                        try:
+                            data = await asyncio.to_thread(_read_local_media, path)
+                        except OSError as exc:
+                            # The Bot API data directory can contain the bot token.
+                            logger.warning(
+                                "Mini App local media read failed: {}",
+                                type(exc).__name__,
+                            )
+                            return None
+                    else:
+                        data = await self.bot.download_file(file.file_path)
+                if len(data) > MAX_PREVIEW_BYTES:
                     return None
                 if data.startswith(b"RIFF") and data[8:12] == b"WEBP":
                     mime = "image/webp"

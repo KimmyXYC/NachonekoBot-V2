@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import hmac
 import json
 import time
@@ -9,9 +10,12 @@ from urllib.parse import urlencode
 import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
+from PIL import Image
 
 from app.miniapp.api import MiniApp, authenticate
+from app.miniapp.rankings import Rankings, MAX_PREVIEW_BYTES
 from app.plugin_system.middleware import PluginMiddleware
+from utils.yaml import BotConfig
 from utils.postgres import BotDatabase as db
 
 
@@ -169,3 +173,60 @@ def test_sticker_ranking_scope_and_media(monkeypatch):
     assert result["total"] == 30 and result["distinct"] == 13
     assert result["rows"][0]["src"].startswith("data:image/webp;base64,")
     assert "private" not in json.dumps(result)
+
+
+@pytest.fixture
+def local_bot(monkeypatch):
+    monkeypatch.setitem(
+        BotConfig, "botapi", {"enable": True, "api_server": "http://127.0.0.1:8081"}
+    )
+    return AsyncMock()
+
+
+@pytest.mark.parametrize("extension, mime", [("jpg", "jpeg"), ("webp", "webp")])
+def test_local_avatar_and_sticker(local_bot, tmp_path, extension, mime):
+    path = tmp_path / f"file.{extension}"
+    Image.new("RGB", (16, 16), "red").save(path)
+    local_bot.get_file.return_value = NS(file_size=None, file_path=str(path))
+    result = asyncio.run(Rankings(local_bot).preview("media"))
+    assert (
+        result
+        == f"data:image/{mime};base64," + base64.b64encode(path.read_bytes()).decode()
+    )
+    local_bot.download_file.assert_not_awaited()
+
+
+def test_missing_local_thumbnail_falls_back_to_original(local_bot, tmp_path):
+    path = tmp_path / "sticker.webp"
+    Image.new("RGB", (16, 16)).save(path)
+    local_bot.get_file.side_effect = [
+        NS(file_size=None, file_path=str(tmp_path / "missing.webp")),
+        NS(file_size=None, file_path=str(path)),
+    ]
+    result = asyncio.run(
+        Rankings(local_bot).sticker_preview(
+            {"thumbnail_id": "thumb", "file_id": "original"}
+        )
+    )
+    assert result.startswith("data:image/webp;base64,")
+    local_bot.download_file.assert_not_awaited()
+
+
+def test_local_preview_size_and_disabled_mode(local_bot, tmp_path, monkeypatch):
+    path = tmp_path / "large.jpg"
+    path.write_bytes(bytes.fromhex("ffd8") + bytes(MAX_PREVIEW_BYTES))
+    local_bot.get_file.return_value = NS(file_size=None, file_path=str(path))
+    assert asyncio.run(Rankings(local_bot).preview("large")) is None
+    monkeypatch.setitem(BotConfig, "botapi", {"enable": False})
+    Image.new("RGB", (16, 16)).save(path)
+    assert asyncio.run(Rankings(local_bot).preview("disabled")) is None
+    local_bot.download_file.assert_not_awaited()
+
+
+def test_local_server_relative_path_uses_http(local_bot):
+    local_bot.get_file.return_value = NS(file_size=3, file_path="photos/file.jpg")
+    local_bot.download_file.return_value = bytes.fromhex("ffd8ff")
+    assert asyncio.run(Rankings(local_bot).preview("avatar")).startswith(
+        "data:image/jpeg;"
+    )
+    local_bot.download_file.assert_awaited_once_with("photos/file.jpg")
