@@ -270,7 +270,7 @@ function leaderboard(data) {
       ? '<div class="card">' + rows + "</div><p>最多展示前 100 名</p>"
       : empty(
           "暂无记录",
-          dragon ? "龙王榜在每日结算后更新。" : "该时段还没有发言记录。",
+          dragon ? "开启「龙王标志」定时任务后，每日结算时更新。" : "该时段还没有发言记录。",
         ))
   );
 }
@@ -368,7 +368,7 @@ async function detail(refresh = false) {
         heading() +
         empty(
           "统计未开启",
-          "请在「管理」中开启发言统计及对应定时任务，或开启表情包使用统计。",
+          "请在「管理」中开启发言统计，或开启表情包使用统计。",
         );
       return;
     }
