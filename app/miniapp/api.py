@@ -174,16 +174,7 @@ class MiniApp:
         enabled = [
             k for k in ("stats", "sticker_stats") if k in plugins and row.get(k) is True
         ]
-        boards = []
-        if "stats" in enabled and section != "stickers":
-            states = await db.conn.fetch(
-                "SELECT job_name FROM scheduled_jobs WHERE group_id=$1 AND enabled", gid
-            )
-            active_jobs = {r["job_name"] for r in states} & jobs.keys()
-            if "stats.daily_stats" in active_jobs:
-                boards.append("speech")
-            if "stats.dragon_king" in active_jobs:
-                boards.append("dragon")
+        boards = ["speech", "dragon"] if "stats" in enabled else []
         if "sticker_stats" in enabled:
             boards.append("stickers")
         if section == "overview":

@@ -87,20 +87,16 @@ def test_group_access(monkeypatch):
             assert data["groups"][0]["avatar"].startswith("data:image/jpeg;base64,")
             assert "private-avatar" not in json.dumps(data)
             bot.get_file.assert_awaited_once_with("private-avatar")
-            for jobs, expected in [
-                ([], []),
-                (["stats.daily_stats"], ["speech"]),
-                (["stats.dragon_king"], ["dragon"]),
-                (["stats.daily_stats", "stats.dragon_king"], ["speech", "dragon"]),
-            ]:
-                pool.fetch.return_value = [{"job_name": job} for job in jobs]
-                overview = await (await client.get(path + "overview")).json()
-                assert overview["boards"] == expected
-                for name in ("speech", "dragon"):
-                    assert (await client.get(path + name)).status == (
-                        200 if name in expected else 403
-                    )
+            # Both rankings stay accessible even when no scheduled jobs are enabled.
+            pool.fetch.return_value = []
+            overview = await (await client.get(path + "overview")).json()
+            assert overview["boards"] == ["speech", "dragon"]
+            for name in ("speech", "dragon"):
+                assert (await client.get(path + name)).status == 200
 
+            pool.fetch.return_value = [
+                {"job_name": job} for job in registry.scheduled_jobs
+            ]
             assert (await client.get(path + "stickers")).status == 403
             pool.fetchrow.return_value["stats"] = False
             assert (await client.get(path + "dragon")).status == 403
