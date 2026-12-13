@@ -185,9 +185,8 @@ function settings(s) {
             (i) =>
               '<label class="row"><span class="name">' +
               esc(i.label) +
-              "<small>" +
-              esc(i.key) +
-              '</small></span><input type="checkbox" role="switch" data-kind="' +
+              (i.description ? "<small>" + esc(i.description) + "</small>" : "") +
+              '</span><input type="checkbox" role="switch" data-kind="' +
               kind +
               '" data-key="' +
               esc(i.key) +

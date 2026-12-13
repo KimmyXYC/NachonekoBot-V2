@@ -11,7 +11,7 @@ from loguru import logger
 from telebot.asyncio_helper import ApiTelegramException
 
 from app.security.permissions import is_bot_admin
-from utils.i18n import plugin_t, supported_languages
+from utils.i18n import optional_plugin_t, plugin_t, supported_languages
 from utils.postgres import BotDatabase as db
 from .rankings import Rankings
 
@@ -193,8 +193,13 @@ class MiniApp:
         )
         enabled = {r["job_name"]: r["enabled"] for r in states}
 
+        lang = "zh-CN"
+
+        def description(name, key):
+            return (optional_plugin_t(name, key, lang) or "").strip() or None
+
         def label(name, key, fallback):
-            translated = plugin_t(name, key, "zh-CN")
+            translated = plugin_t(name, key, lang)
             return fallback if translated == key else translated
 
         return {
@@ -202,6 +207,7 @@ class MiniApp:
                 {
                     "key": k,
                     "label": label(k, "meta.display_name", v),
+                    "description": description(k, "meta.setting_description"),
                     "value": bool(row.get(db._sanitize_plugin_column(k))),
                 }
                 for k, v in sorted(plugins.items())
@@ -210,6 +216,7 @@ class MiniApp:
                 {
                     "key": k,
                     "label": label(k.split(".")[0], v, k),
+                    "description": description(k.split(".")[0], f"{v}.description"),
                     "value": enabled.get(k, False),
                 }
                 for k, v in sorted(jobs.items())

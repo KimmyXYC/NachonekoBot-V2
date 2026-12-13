@@ -179,7 +179,10 @@ def _load_plugin_locale(lang: str, plugin_name: str) -> Dict[str, str]:
         return _PLUGIN_CACHE[cache_key]
 
 
-def plugin_t(plugin_name: str, key: str, lang: Optional[str] = None, **kwargs) -> str:
+def optional_plugin_t(
+    plugin_name: str, key: str, lang: Optional[str] = None
+) -> Optional[str]:
+    """Look up optional plugin text without logging missing keys."""
     resolved = normalize_language(lang)
     mapping = _load_plugin_locale(resolved, plugin_name)
     value = mapping.get(key)
@@ -187,7 +190,12 @@ def plugin_t(plugin_name: str, key: str, lang: Optional[str] = None, **kwargs) -
     if value is None and resolved != DEFAULT_LANGUAGE:
         mapping = _load_plugin_locale(DEFAULT_LANGUAGE, plugin_name)
         value = mapping.get(key)
+    return value
 
+
+def plugin_t(plugin_name: str, key: str, lang: Optional[str] = None, **kwargs) -> str:
+    resolved = normalize_language(lang)
+    value = optional_plugin_t(plugin_name, key, resolved)
     if value is None:
         logger.warning(
             f"i18n: Missing plugin key '{key}' for plugin '{plugin_name}' in lang '{resolved}'"

@@ -226,3 +226,49 @@ def test_local_server_relative_path_uses_http(local_bot):
         "data:image/jpeg;"
     )
     local_bot.download_file.assert_awaited_once_with("photos/file.jpg")
+
+
+def test_optional_setting_descriptions(monkeypatch):
+    pool = AsyncMock()
+    pool.fetch.return_value = []
+    monkeypatch.setattr(db, "conn", pool)
+    from utils.i18n import service as i18n
+
+    monkeypatch.setattr(
+        i18n,
+        "_PLUGIN_CACHE",
+        {
+            "zh-CN:stats": {
+                "meta.display_name": "统计",
+                "meta.setting_description": "  发言次数  ",
+                "job.dragon_king": "龙王推送",
+                "job.dragon_king.description": "只控制通知",
+                "job.daily_stats": "每日推送",
+            },
+            "zh-CN:sticker_stats": {
+                "meta.display_name": "贴纸",
+                "meta.setting_description": "  ",
+            },
+            "en:stats": {},
+        },
+    )
+    service = MiniApp(None, PluginMiddleware(), 99)
+    result = asyncio.run(
+        service.settings(
+            -1,
+            {"language": "zh-CN", "stats": True},
+            {"stats": "统计", "sticker_stats": "贴纸"},
+            {
+                "stats.dragon_king": "job.dragon_king",
+                "stats.daily_stats": "job.daily_stats",
+            },
+        )
+    )
+    assert {
+        item["key"]: item["description"] for item in result["plugins"] + result["jobs"]
+    } == {
+        "stats": "发言次数",
+        "sticker_stats": None,
+        "stats.daily_stats": None,
+        "stats.dragon_king": "只控制通知",
+    }
