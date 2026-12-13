@@ -81,7 +81,3 @@ miniapp:
   host: "127.0.0.1"
   port: 8088
   url: "https://nekobot.nepnep.moe"
-  # 可选：管理页开关下方的灰色说明，未配置时隐藏。
-  # setting_descriptions:
-  #   stats: "记录群员发言次数，每天结算龙王。"
-  #   stats.dragon_king: "关闭后仍会结算龙王，只停止群内通知。"

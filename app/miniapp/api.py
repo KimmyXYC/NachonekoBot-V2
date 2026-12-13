@@ -11,7 +11,7 @@ from loguru import logger
 from telebot.asyncio_helper import ApiTelegramException
 
 from app.security.permissions import is_bot_admin
-from utils.i18n import plugin_t, supported_languages
+from utils.i18n import optional_plugin_t, plugin_t, supported_languages
 from utils.postgres import BotDatabase as db
 from .rankings import Rankings
 
@@ -54,12 +54,7 @@ def can_manage(member):
 
 
 class MiniApp:
-    def __init__(self, bot, middleware, bot_id, *, setting_descriptions=None):
-        self.setting_descriptions = {
-            key: value.strip()
-            for key, value in (setting_descriptions or {}).items()
-            if isinstance(value, str) and value.strip()
-        }
+    def __init__(self, bot, middleware, bot_id):
         self.bot = bot
         self.bot_id = int(bot_id)
         self.registry = middleware
@@ -198,16 +193,21 @@ class MiniApp:
         )
         enabled = {r["job_name"]: r["enabled"] for r in states}
 
+        lang = "zh-CN"
+
+        def description(name, key):
+            return (optional_plugin_t(name, key, lang) or "").strip() or None
+
         def label(name, key, fallback):
-            translated = plugin_t(name, key, "zh-CN")
+            translated = plugin_t(name, key, lang)
             return fallback if translated == key else translated
 
         return {
             "plugins": [
                 {
                     "key": k,
-                    "description": self.setting_descriptions.get(k),
                     "label": label(k, "meta.display_name", v),
+                    "description": description(k, "meta.setting_description"),
                     "value": bool(row.get(db._sanitize_plugin_column(k))),
                 }
                 for k, v in sorted(plugins.items())
@@ -215,8 +215,8 @@ class MiniApp:
             "jobs": [
                 {
                     "key": k,
-                    "description": self.setting_descriptions.get(k),
                     "label": label(k.split(".")[0], v, k),
+                    "description": description(k.split(".")[0], f"{v}.description"),
                     "value": enabled.get(k, False),
                 }
                 for k, v in sorted(jobs.items())
@@ -276,13 +276,7 @@ class MiniApp:
 
 async def start(bot, registry, bot_id, config):
     runner = web.AppRunner(
-        MiniApp(
-            bot,
-            registry,
-            bot_id,
-            setting_descriptions=config.get("setting_descriptions"),
-        ).application(),
-        access_log=None,
+        MiniApp(bot, registry, bot_id).application(), access_log=None
     )
     await runner.setup()
     try:

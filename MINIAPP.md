@@ -38,15 +38,16 @@ server {
 
 ## 管理页开关说明
 
-在现有 `miniapp` 配置下添加 `setting_descriptions`，重启机器人后生效。插件使用插件 ID，定时任务使用 `插件 ID.任务 ID`。说明以灰色小字显示在名称下方，留空或省略时只显示名称。
+在插件的语言文件里按需添加说明。例如在 `utils/i18n/zh-CN/plugins/stats.json` 中加入以下字段，重启机器人后生效。
 
-```yaml
-miniapp:
-  # 保留已有的 enable、host、port 和 url
-  setting_descriptions:
-    stats: "记录群员发言次数，每天结算龙王。"
-    stats.dragon_king: "关闭后仍会结算龙王，只停止群内通知。"
+```json
+{
+  "meta.setting_description": "记录群员发言次数，每天结算龙王。",
+  "job.dragon_king.description": "关闭后仍会结算龙王，只停止群内通知。"
+}
 ```
+
+插件开关使用 `meta.setting_description`，定时任务在显示名称的翻译键后加 `.description`。说明沿用管理页名称的语言（目前为简体中文），缺失时按项目规则回退到英文。没有说明或内容为空时不显示第二行。
 
 ## 权限与数据
 

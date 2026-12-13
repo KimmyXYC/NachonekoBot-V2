@@ -232,16 +232,27 @@ def test_optional_setting_descriptions(monkeypatch):
     pool = AsyncMock()
     pool.fetch.return_value = []
     monkeypatch.setattr(db, "conn", pool)
-    service = MiniApp(
-        None,
-        PluginMiddleware(),
-        99,
-        setting_descriptions={
-            "stats": "  发言次数  ",
-            "sticker_stats": "  ",
-            "stats.dragon_king": "只控制通知",
+    from utils.i18n import service as i18n
+
+    monkeypatch.setattr(
+        i18n,
+        "_PLUGIN_CACHE",
+        {
+            "zh-CN:stats": {
+                "meta.display_name": "统计",
+                "meta.setting_description": "  发言次数  ",
+                "job.dragon_king": "龙王推送",
+                "job.dragon_king.description": "只控制通知",
+                "job.daily_stats": "每日推送",
+            },
+            "zh-CN:sticker_stats": {
+                "meta.display_name": "贴纸",
+                "meta.setting_description": "  ",
+            },
+            "en:stats": {},
         },
     )
+    service = MiniApp(None, PluginMiddleware(), 99)
     result = asyncio.run(
         service.settings(
             -1,
