@@ -94,7 +94,7 @@ class MiniApp:
         )
         return response
 
-    async def access(self, gid, uid):
+    async def access(self, gid, uid, *, with_avatar=False):
         async with self.slots:
             try:
                 async with asyncio.timeout(8):
@@ -106,11 +106,15 @@ class MiniApp:
                     chat = await self.bot.get_chat(gid)
                     if chat.type not in ("group", "supergroup"):
                         raise web.HTTPForbidden()
-                    return {
+                    result = {
                         "id": gid,
                         "title": chat.title,
                         "manage": can_manage(member) or is_bot_admin(uid),
                     }
+                photo = getattr(chat, "photo", None)
+                if with_avatar and photo:
+                    result["avatar"] = await self.rankings.preview(photo.small_file_id)
+                return result
             except ApiTelegramException as exc:
                 if exc.error_code in (400, 403):
                     raise web.HTTPForbidden() from None
@@ -125,7 +129,10 @@ class MiniApp:
             int(offset),
         )
         results = await asyncio.gather(
-            *(self.access(r["group_id"], request["uid"]) for r in rows[:15]),
+            *(
+                self.access(r["group_id"], request["uid"], with_avatar=True)
+                for r in rows[:15]
+            ),
             return_exceptions=True,
         )
         return web.json_response(
@@ -167,11 +174,23 @@ class MiniApp:
         enabled = [
             k for k in ("stats", "sticker_stats") if k in plugins and row.get(k) is True
         ]
+        boards = []
+        if "stats" in enabled and section != "stickers":
+            states = await db.conn.fetch(
+                "SELECT job_name FROM scheduled_jobs WHERE group_id=$1 AND enabled", gid
+            )
+            active_jobs = {r["job_name"] for r in states} & jobs.keys()
+            if "stats.daily_stats" in active_jobs:
+                boards.append("speech")
+            if "stats.dragon_king" in active_jobs:
+                boards.append("dragon")
+        if "sticker_stats" in enabled:
+            boards.append("stickers")
         if section == "overview":
-            return web.json_response({**group, "enabled": enabled})
+            return web.json_response({**group, "enabled": enabled, "boards": boards})
         if section not in ("speech", "dragon", "stickers"):
             raise web.HTTPNotFound()
-        if ("sticker_stats" if section == "stickers" else "stats") not in enabled:
+        if section not in boards:
             raise web.HTTPForbidden()
         return web.json_response(
             await self.rankings.read(gid, uid, section, request.query)

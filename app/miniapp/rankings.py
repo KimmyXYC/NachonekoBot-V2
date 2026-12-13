@@ -3,6 +3,7 @@ import base64
 from collections import OrderedDict
 
 from aiohttp import web
+from loguru import logger
 from utils.postgres import BotDatabase as db
 
 
@@ -27,6 +28,8 @@ class Rankings:
                     return None
                 if data.startswith(b"RIFF") and data[8:12] == b"WEBP":
                     mime = "image/webp"
+                elif data.startswith(b"\x89PNG\r\n\x1a\n"):
+                    mime = "image/png"
                 elif data.startswith(b"\xff\xd8"):
                     mime = "image/jpeg"
                 elif data.startswith(b"\x1aE\xdf\xa3"):
@@ -39,9 +42,17 @@ class Rankings:
                     if len(self.cache) > 128:
                         self.cache.popitem(last=False)
                 return src
-            except Exception:
-                # Missing historical media should not hide usage counts.
+            except Exception as exc:
+                logger.debug("Mini App media unavailable: {}", type(exc).__name__)
                 return None
+
+    async def sticker_preview(self, row):
+        # A stale thumbnail must not mask a usable original.
+        if row["thumbnail_id"] and row["thumbnail_id"] != row["file_id"]:
+            thumbnail = await self.preview(row["thumbnail_id"])
+            if thumbnail:
+                return thumbnail
+        return await self.preview(row["file_id"])
 
     async def read(self, gid, uid, section, query):
         if section == "stickers":
@@ -78,7 +89,7 @@ class Rankings:
         )
         rows = await db.conn.fetch(
             """
-            SELECT COALESCE(thumbnail_id,file_id) AS media, emoji, count,
+            SELECT thumbnail_id, file_id, emoji, count,
                    SUM(count) OVER () AS total, COUNT(*) OVER () AS distinct_count
             FROM sticker_stats WHERE group_id=$1 AND user_id=$2
             ORDER BY count DESC, file_unique_id LIMIT 12 OFFSET $3
@@ -87,7 +98,7 @@ class Rankings:
             int(target),
             int(page) * 12,
         )
-        previews = await asyncio.gather(*(self.preview(r["media"]) for r in rows))
+        previews = await asyncio.gather(*(self.sticker_preview(r) for r in rows))
         return {
             "users": [dict(u) for u in users],
             "total": int(rows[0]["total"]) if rows else 0,

@@ -181,6 +181,7 @@ p {
   margin-top: 3px;
 }
 .avatar {
+  object-fit: cover;
   display: grid;
   place-items: center;
   width: 46px;
@@ -270,6 +271,9 @@ select {
   max-width: 100%;
   background: var(--card);
   padding: 13px;
+}
+.picker + .empty {
+  margin-top: 14px;
 }
 .grid {
   display: grid;

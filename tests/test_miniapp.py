@@ -60,6 +60,9 @@ def test_group_access(monkeypatch):
     registry = PluginMiddleware()
     registry.mark_toggleable("stats")
     registry.mark_toggleable("sticker_stats")
+    registry.scheduled_jobs.update(
+        {"stats.daily_stats": "daily", "stats.dragon_king": "dragon"}
+    )
     service = MiniApp(bot, registry, 99)
     service.rankings.read = AsyncMock(return_value={"rows": []})
     setter = AsyncMock(return_value=True)
@@ -73,10 +76,36 @@ def test_group_access(monkeypatch):
             assert data["groups"] == [{"id": -1, "title": "demo", "manage": False}]
             assert (await client.get("/api/groups/-2/overview")).status == 403
             path = "/api/groups/-1/"
-            assert (await client.get(path + "speech")).status == 200
+            bot.get_chat.return_value.photo = NS(small_file_id="private-avatar")
+            bot.get_file.return_value = NS(file_size=100, file_path="photo.jpg")
+            bot.download_file.return_value = bytes.fromhex("ffd8ff")
+            data = await (await client.get("/api/groups")).json()
+            assert data["groups"][0]["avatar"].startswith("data:image/jpeg;base64,")
+            assert "private-avatar" not in json.dumps(data)
+            bot.get_file.assert_awaited_once_with("private-avatar")
+            for jobs, expected in [
+                ([], []),
+                (["stats.daily_stats"], ["speech"]),
+                (["stats.dragon_king"], ["dragon"]),
+                (["stats.daily_stats", "stats.dragon_king"], ["speech", "dragon"]),
+            ]:
+                pool.fetch.return_value = [{"job_name": job} for job in jobs]
+                overview = await (await client.get(path + "overview")).json()
+                assert overview["boards"] == expected
+                for name in ("speech", "dragon"):
+                    assert (await client.get(path + name)).status == (
+                        200 if name in expected else 403
+                    )
+
             assert (await client.get(path + "stickers")).status == 403
             pool.fetchrow.return_value["stats"] = False
             assert (await client.get(path + "dragon")).status == 403
+            assert (await client.get(path + "speech")).status == 403
+            pool.fetchrow.return_value["sticker_stats"] = True
+            assert (await (await client.get(path + "overview")).json())["boards"] == [
+                "stickers"
+            ]
+            assert (await client.get(path + "stickers")).status == 200
             assert (await client.get(path + "settings")).status == 403
             change = {"kind": "plugin", "key": "sticker_stats", "value": True}
             person.status = "administrator"
@@ -113,7 +142,8 @@ def test_sticker_ranking_scope_and_media(monkeypatch):
         [{"user_id": 17, "name": "Kimmy"}],
         [
             {
-                "media": "private-file-id",
+                "thumbnail_id": "expired",
+                "file_id": "private-file-id",
                 "emoji": "🐾",
                 "count": 2,
                 "total": 30,
@@ -122,12 +152,19 @@ def test_sticker_ranking_scope_and_media(monkeypatch):
         ],
     ]
     bot = AsyncMock()
-    bot.get_file.return_value = NS(file_size=10, file_path="private-path")
+    bot.get_file.side_effect = [
+        RuntimeError("stale thumbnail"),
+        NS(file_size=10, file_path="private-path"),
+    ]
     bot.download_file.return_value = b"RIFF0000WEBP"
     service = MiniApp(bot, PluginMiddleware(), 99)
     result = asyncio.run(
         service.rankings.read(-100, 42, "stickers", {"page": "1", "user": "17"})
     )
+    assert [call.args[0] for call in bot.get_file.await_args_list] == [
+        "expired",
+        "private-file-id",
+    ]
     assert pool.fetch.await_args.args[1:] == (-100, 17, 12)
     assert result["total"] == 30 and result["distinct"] == 13
     assert result["rows"][0]["src"].startswith("data:image/webp;base64,")
