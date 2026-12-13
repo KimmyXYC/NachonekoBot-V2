@@ -17,6 +17,10 @@ NachonekoBot 是一个多功能的 Telegram 机器人，具有各种实用和有
 - 使用 YAML 和 TOML 文件进行简单配置
 - 支持 Docker 简化部署
 
+## Telegram Mini App
+
+通过底栏切换群员排行榜和群组管理。详见 [Mini App 部署与权限说明](MINIAPP.md)。
+
 ## 安装
 
 ### 前提条件

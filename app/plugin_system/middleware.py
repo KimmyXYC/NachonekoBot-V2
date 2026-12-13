@@ -667,6 +667,9 @@ class PluginMiddleware:
                     h for h in self.handlers[handler_type] if h.plugin != plugin_name
                 ]
         else:
+            # Full reload rebuilds both settings registries from active plugins.
+            self.toggleable_plugins.clear()
+            self.scheduled_jobs.clear()
             for handler_type in self.handlers:
                 self.handlers[handler_type].clear()
 

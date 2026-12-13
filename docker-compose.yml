@@ -26,6 +26,8 @@ services:
   app:
     image: ghcr.io/kimmyxyc/nachonekobot-v2:main
     container_name: nachonekobot_app
+    ports:
+      - "127.0.0.1:${MINIAPP_PORT:-8088}:${MINIAPP_TARGET_PORT:-8088}"
     depends_on:
       postgres:
         condition: service_healthy

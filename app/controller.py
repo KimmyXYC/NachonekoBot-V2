@@ -87,6 +87,33 @@ class BotRunner:
         # ==================== 设置机器人命令（在插件加载后） ====================
         await event.set_bot_commands(bot, plugin_manager)
 
+        mini_config = BotConfig.get("miniapp") or {}
+        if mini_config.get("enable") is True:
+
+            @bot.my_chat_member_handler()
+            async def discover_group(update):
+                if update.chat.type in ("group", "supergroup"):
+                    await BotDatabase.ensure_group_row(update.chat.id)
+
+            @bot.message_handler(
+                func=lambda m: extract_command(m.text) == "app",
+                chat_types=["private", "group", "supergroup"],
+            )
+            async def open_miniapp(message):
+                keyboard = types.InlineKeyboardMarkup()
+                if message.chat.type == "private":
+                    url = mini_config.get("url", "https://nekobot.nepnep.moe")
+                    button = types.InlineKeyboardButton(
+                        "Nachoneko", web_app=types.WebAppInfo(url)
+                    )
+                else:
+                    await BotDatabase.ensure_group_row(message.chat.id)
+                    button = types.InlineKeyboardButton(
+                        "Nachoneko", url=f"{BotSetting.bot_link}?startapp"
+                    )
+                keyboard.add(button)
+                await bot.reply_to(message, "Nachoneko Mini App", reply_markup=keyboard)
+
         # ==================== 核心命令(保留在这里) ====================
         @bot.message_handler(
             func=lambda m: extract_command(m.text) in {"start", "help"},
@@ -709,6 +736,13 @@ class BotRunner:
                 logger.info(f"✨ InlineQuery 处理完成，执行了 {executed} 个处理器")
 
         # ==================== 启动 Bot ====================
+        runner = None
+        if mini_config.get("enable") is True:
+            from app.miniapp.api import start
+
+            runner = await start(
+                bot, plugin_manager.middleware, BotSetting.bot_id, mini_config
+            )
         try:
             logger.success("✨ Bot 启动成功,开始轮询...")
             allowed_updates = list(util.update_types)
@@ -721,6 +755,9 @@ class BotRunner:
             logger.opt(exception=e).exception("ApiTelegramException")
         except Exception as e:
             logger.exception(e)
+        finally:
+            if runner:
+                await runner.cleanup()
 
 
 # 自定义过滤器（仅保留内部使用的）

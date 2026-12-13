@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <title>Nachoneko · 群组中心</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <svg width="38" height="38" viewBox="0 0 40 40" aria-hidden="true">
+        <rect width="40" height="40" rx="14" fill="#ff7791" />
+        <path
+          fill="white"
+          d="M7 22 9 8q1-2 8 4h6q7-6 8-4l2 14q0 10-13 10T7 22"
+        />
+        <path
+          stroke="#433854"
+          stroke-width="2"
+          stroke-linecap="round"
+          fill="none"
+          d="M14 20v2m12-2v2m-8 3q2 2 4 0"
+        />
+      </svg>
+      <strong>Nachoneko</strong>
+      <button id="refresh" aria-label="刷新">
+        <svg viewBox="0 0 24 24">
+          <path d="M20 10a8 8 0 1 0 0 5M20 4v6h-6" />
+        </svg>
+      </button>
+    </header>
+    <main aria-live="polite"></main>
+    <nav aria-label="主导航">
+      <button data-mode="member" aria-pressed="true">
+        <svg viewBox="0 0 24 24">
+          <circle cx="9" cy="8" r="3.5" />
+          <path d="M2 20v-1a7 6 0 0 1 14 0v1M16 5q6 3 0 6m2 3q4 1 4 6" /></svg
+        >群员
+      </button>
+      <button data-mode="manage" aria-pressed="false">
+        <svg viewBox="0 0 24 24">
+          <path d="M12 2 3 6v5q0 7 9 11 9-4 9-11V6zM8 12l3 3 5-6" /></svg
+        >管理
+      </button>
+    </nav>
+  </body>
+</html>
