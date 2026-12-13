@@ -272,3 +272,16 @@ database:
 ## 许可证
 
 本项目采用 MIT 许可证 — 详情请参阅 LICENSE.md 文件
+
+## 一次性补算历史龙王
+
+在项目根目录使用机器人运行环境，先预览再写入。脚本读取现有的 `conf_dir/config.yaml`，不会发送 Telegram 消息。
+
+```bash
+python tools/backfill_dragon_king.py --dry-run
+python tools/backfill_dragon_king.py --apply --repair-streaks
+```
+
+默认检查所有有历史发言记录的群，包括现在已关闭统计的群。可在两条命令后分别追加 `--group-id -1001234567890` 或 `--from-date 2026-01-01 --to-date 2026-01-31`。群参数可重复，日期包含首尾，按各群当前分界时间和时区划分。历史设置变更无法回溯。跳过未结束的统计日、无人发言的日期和已结算的日期。
+
+只使用 `--apply` 时仅插入缺失记录。建议首次写入时加上 `--repair-streaks`，同步修正补入日期之后同一人连续获胜的连任天数，可能延伸至结束日期后。已有赢家和发言数保持不变。补完后重复执行不会重复写入，也不会追溯修复上次跳过的连任修正。
