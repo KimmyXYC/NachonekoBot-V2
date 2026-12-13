@@ -36,6 +36,18 @@ server {
 4. 在 @BotFather 中为机器人配置 Main Mini App，地址填 `https://nekobot.nepnep.moe/`。也可以把私聊菜单按钮指向同一地址。私聊发送 `/app` 通过 Web App 按钮进入，群内发送 `/app` 会登记该群并提供 Main Mini App 链接。单独在外部浏览器打开没有登录凭据。
 5. 把机器人设为目标群管理员，以便可靠地核验其他成员身份。首次打开时若缺少某个群，可在群内发送 `/app`，再点右上角刷新。大量群组将分批核验，Telegram 限流时请稍后再试。
 
+## 管理页开关说明
+
+在现有 `miniapp` 配置下添加 `setting_descriptions`，重启机器人后生效。插件使用插件 ID，定时任务使用 `插件 ID.任务 ID`。说明以灰色小字显示在名称下方，留空或省略时只显示名称。
+
+```yaml
+miniapp:
+  # 保留已有的 enable、host、port 和 url
+  setting_descriptions:
+    stats: "记录群员发言次数，每天结算龙王。"
+    stats.dragon_king: "关闭后仍会结算龙王，只停止群内通知。"
+```
+
 ## 权限与数据
 
 - API 使用 [Telegram initData 校验](https://core.telegram.org/bots/webapps#validating-data-received-via-the-mini-app) 并检查签发时间，有效期一小时。过期后重新打开。请保持服务器时钟准确。

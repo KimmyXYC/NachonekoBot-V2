@@ -54,7 +54,12 @@ def can_manage(member):
 
 
 class MiniApp:
-    def __init__(self, bot, middleware, bot_id):
+    def __init__(self, bot, middleware, bot_id, *, setting_descriptions=None):
+        self.setting_descriptions = {
+            key: value.strip()
+            for key, value in (setting_descriptions or {}).items()
+            if isinstance(value, str) and value.strip()
+        }
         self.bot = bot
         self.bot_id = int(bot_id)
         self.registry = middleware
@@ -201,6 +206,7 @@ class MiniApp:
             "plugins": [
                 {
                     "key": k,
+                    "description": self.setting_descriptions.get(k),
                     "label": label(k, "meta.display_name", v),
                     "value": bool(row.get(db._sanitize_plugin_column(k))),
                 }
@@ -209,6 +215,7 @@ class MiniApp:
             "jobs": [
                 {
                     "key": k,
+                    "description": self.setting_descriptions.get(k),
                     "label": label(k.split(".")[0], v, k),
                     "value": enabled.get(k, False),
                 }
@@ -269,7 +276,13 @@ class MiniApp:
 
 async def start(bot, registry, bot_id, config):
     runner = web.AppRunner(
-        MiniApp(bot, registry, bot_id).application(), access_log=None
+        MiniApp(
+            bot,
+            registry,
+            bot_id,
+            setting_descriptions=config.get("setting_descriptions"),
+        ).application(),
+        access_log=None,
     )
     await runner.setup()
     try:
