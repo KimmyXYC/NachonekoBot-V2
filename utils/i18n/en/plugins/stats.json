@@ -26,7 +26,7 @@
   "result.total_settlement_days": "Total settled days: {total_days}",
   "result.leaderboard_user_count": "Users on leaderboard: {user_count}",
   "result.dragon_congrats": "Congratulations {display_name} for becoming the 🐉 Dragon King (streak {streak_days} days)",
-  "job.dragon_king": "Dragon King Badge",
+  "job.dragon_king": "Dragon King Announcements",
   "job.daily_stats": "Daily Stats Auto-Send",
   "title.yesterday_activity": "Yesterday's Activity Leaderboard",
   "cutoff.title": "Stats Day Boundary Settings",

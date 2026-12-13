@@ -26,7 +26,7 @@
   "result.total_settlement_days": "累計集計日数: {total_days}",
   "result.leaderboard_user_count": "ランクイン人数: {user_count}",
   "result.dragon_congrats": "{display_name} がこのグループの🐉ドラゴンキング称号を獲得しました（{streak_days}日連続）",
-  "job.dragon_king": "ドラゴンキング称号",
+  "job.dragon_king": "ドラゴンキング通知",
   "job.daily_stats": "毎日統計自動送信",
   "title.yesterday_activity": "昨日のアクティビティランキング",
   "cutoff.title": "統計日の区切り時間設定",
