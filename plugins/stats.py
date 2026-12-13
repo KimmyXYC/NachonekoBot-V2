@@ -18,7 +18,7 @@ from app.security.permissions import has_group_admin_permission
 # ==================== 插件元数据 ====================
 __plugin_name__ = "stats"
 __display_name__ = "发言统计记录器"
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 __author__ = "KimmyXYC"
 __description__ = "群聊发言统计排行（支持日/周/月/年与自定义时间范围）"
 __commands__ = ["stats", "dragon", "stats_cutoff"]
@@ -31,6 +31,7 @@ __command_descriptions__ = {
 }
 __command_help__ = {
     "stats": "/stats - 今日统计\n"
+    "/stats 7d 10 - 近 7 天前 10 名（n 为 1–100，默认 20）\n"
     "/stats 5h - 5小时统计\n"
     "/stats 4d - 4日统计\n"
     "/stats 3w - 3周统计\n"
@@ -50,6 +51,8 @@ __scheduled_job_display_names__ = {
 }
 
 DAY_CUTOFF_HOUR = 4
+DEFAULT_STATS_LIMIT = 20
+MAX_STATS_LIMIT = 100
 
 
 # ==================== 数据库初始化 ====================
@@ -178,8 +181,20 @@ def _parse_stats_args(text: str, t_func=None):
         return key
 
     parts = (text or "").split()
+    if len(parts) > 3:
+        return None
+
+    limit = DEFAULT_STATS_LIMIT
+    if len(parts) == 3:
+        if not parts[2].isdecimal() or len(parts[2]) > 3:
+            return None
+        limit = int(parts[2])
+        if not 1 <= limit <= MAX_STATS_LIMIT:
+            return None
+
     if len(parts) <= 1:
         return {
+            "limit": limit,
             "mode": "range",
             "n": 1,
             "unit": "d",
@@ -190,6 +205,7 @@ def _parse_stats_args(text: str, t_func=None):
     target_date = _parse_stats_date_arg(arg_raw)
     if target_date:
         return {
+            "limit": limit,
             "mode": "date",
             "date": target_date,
             "title": _lt("title.date_activity", date=f"{target_date:%Y-%m-%d}"),
@@ -220,7 +236,7 @@ def _parse_stats_args(text: str, t_func=None):
     else:
         title = _lt("title.today_activity") if n == 1 else _lt("title.range_days", n=n)
 
-    return {"mode": "range", "n": n, "unit": unit, "title": title}
+    return {"mode": "range", "n": n, "unit": unit, "title": title, "limit": limit}
 
 
 def _parse_stats_date_arg(arg: str):
@@ -317,7 +333,10 @@ async def _increment_speech_count(
 
 
 async def _query_stats(
-    group_id: int, start_time: datetime.datetime, end_time: datetime.datetime
+    group_id: int,
+    start_time: datetime.datetime,
+    end_time: datetime.datetime,
+    limit: int = DEFAULT_STATS_LIMIT,
 ):
     conn = BotDatabase.conn
     try:
@@ -330,11 +349,12 @@ async def _query_stats(
             WHERE group_id = $1 AND hour >= $2 AND hour < $3
             GROUP BY user_id
             ORDER BY total DESC, display_name ASC
-            LIMIT 20
+            LIMIT $4
             """,
             group_id,
             start_time,
             end_time,
+            limit,
         )
         total = await conn.fetchval(
             """
@@ -495,7 +515,9 @@ async def handle_stats_command(bot, message: types.Message):
         start_time, end_time = _get_date_time_range(parsed["date"], cutoff_hour)
     else:
         start_time, end_time = _get_time_range(parsed["n"], parsed["unit"], cutoff_hour)
-    rows, total = await _query_stats(message.chat.id, start_time, end_time)
+    rows, total = await _query_stats(
+        message.chat.id, start_time, end_time, parsed["limit"]
+    )
 
     display_end_time = end_time - datetime.timedelta(hours=1)
     range_text = f"{start_time:%Y-%m-%d %H:%M} ~ {display_end_time:%Y-%m-%d %H:%M}"
@@ -514,7 +536,7 @@ async def handle_stats_command(bot, message: types.Message):
         lines.append(_t("result.stats_row", rank=idx, name=name, count=count))
 
     lines.extend(["", _t("result.total_messages", total=total)])
-    await bot.reply_to(message, "\n".join(lines))
+    await _send_long_reply(bot, message, "\n".join(lines))
 
 
 async def handle_dragon_command(bot, message: types.Message):
