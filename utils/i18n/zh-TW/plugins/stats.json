@@ -26,7 +26,7 @@
   "result.total_settlement_days": "累計結算天數: {total_days}",
   "result.leaderboard_user_count": "上榜人數: {user_count}",
   "result.dragon_congrats": "恭喜 {display_name} 獲得本群🐉龍王標誌（已蟬聯{streak_days}天）",
-  "job.dragon_king": "龍王標誌",
+  "job.dragon_king": "龍王推播",
   "job.daily_stats": "每日統計自動發送",
   "title.yesterday_activity": "昨日活躍度排行",
   "cutoff.title": "統計日分割時間設定",

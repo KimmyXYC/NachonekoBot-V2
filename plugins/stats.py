@@ -18,7 +18,7 @@ from app.security.permissions import has_group_admin_permission
 # ==================== 插件元数据 ====================
 __plugin_name__ = "stats"
 __display_name__ = "发言统计记录器"
-__version__ = "1.2.0"
+__version__ = "1.3.0"
 __author__ = "KimmyXYC"
 __description__ = "群聊发言统计排行（支持日/周/月/年与自定义时间范围）"
 __commands__ = ["stats", "dragon", "stats_cutoff"]
@@ -44,6 +44,7 @@ __command_help__ = {
     "stats_cutoff": "/stats_cutoff - 设置统计日分割时间\n",
 }
 __toggleable__ = True
+__default_enabled__ = False
 __scheduled_jobs__ = []
 __scheduled_job_display_names__ = {
     "dragon_king": "job.dragon_king",
@@ -59,6 +60,8 @@ MAX_STATS_LIMIT = 100
 async def setup_database(conn_pool):
     """插件数据库初始化钩子：创建 stats 插件所需的表和列"""
     async with conn_pool.acquire() as conn:
+        # 升级旧库时只修改新行的默认值，保留已有群组的开关。
+        await conn.execute("ALTER TABLE setting ALTER COLUMN stats SET DEFAULT FALSE")
         # speech_stats 表
         await conn.execute("""
             CREATE TABLE IF NOT EXISTS speech_stats (
@@ -733,12 +736,22 @@ async def handle_stats_cutoff_close_callback(bot, call: types.CallbackQuery):
 
 # ==================== 龙王定时任务 ====================
 async def handle_dragon_king_schedule(bot):
-    """龙王定时任务（每小时触发，按群组分割时间过滤）"""
-    job_name = f"{__plugin_name__}.dragon_king"
-    rows = await BotDatabase.get_enabled_scheduled_groups(job_name)
+    """所有启用发言统计的群每日结算，推送开关只控制通知。"""
+    rows = await BotDatabase.conn.fetch(
+        """
+        SELECT s.group_id, s.stats_cutoff_hour, j.timezone,
+               COALESCE(j.enabled, FALSE) AS notify
+        FROM setting AS s
+        LEFT JOIN scheduled_jobs AS j
+          ON j.group_id = s.group_id AND j.job_name = $1
+        WHERE s.stats IS TRUE AND s.group_id < 0
+        """,
+        f"{__plugin_name__}.dragon_king",
+    )
     if not rows:
         return
 
+    run_time = datetime.datetime.now(datetime.timezone.utc)
     for row in rows:
         group_id = row["group_id"]
         tz_name = row.get("timezone") or "Asia/Shanghai"
@@ -746,11 +759,10 @@ async def handle_dragon_king_schedule(bot):
             tz = pytz.timezone(tz_name)
         except Exception:
             tz = _get_tz()
-        now = datetime.datetime.now(tz)
+        now = run_time.astimezone(tz)
         current_hour = now.hour
 
-        # 读取该群组的分割时间
-        cutoff_hour = await _get_cutoff_hour(group_id)
+        cutoff_hour = row["stats_cutoff_hour"]
 
         # 仅在当前小时等于群组分割时间时执行结算
         if current_hour != cutoff_hour:
@@ -785,6 +797,9 @@ async def handle_dragon_king_schedule(bot):
             total,
             streak_days,
         )
+
+        if not row["notify"]:
+            continue
 
         try:
             lbot = await make_localized_bot_for_chat(bot, __plugin_name__, group_id)

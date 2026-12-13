@@ -68,3 +68,37 @@ def test_stats_command_limits_ranking_only(plugin):
     reply = bot.reply_to.await_args.args[1]
     assert "1. Alice - 15" in reply
     assert "总计发言: 42" in reply
+
+
+@pytest.mark.parametrize(
+    "notify, previous_user, expected_streak",
+    [(False, 42, 4), (False, 7, 1), (True, 42, 4)],
+)
+def test_dragon_settlement_independent_of_notification(
+    plugin, notify, previous_user, expected_streak
+):
+    conn = plugin.BotDatabase.conn = AsyncMock()
+    # Cover every possible cutoff without depending on the test machine's clock.
+    conn.fetch.return_value = [
+        {"group_id": -1, "stats_cutoff_hour": hour, "notify": notify}
+        for hour in range(24)
+    ]
+    plugin._query_top_speaker = AsyncMock(
+        return_value={"user_id": 42, "display_name": "Alice", "total": 25}
+    )
+    plugin._query_dragon_king_daily = AsyncMock(
+        return_value={"user_id": previous_user, "streak_days": 3}
+    )
+    plugin._upsert_dragon_king_daily = AsyncMock()
+    localized = AsyncMock()
+    plugin.make_localized_bot_for_chat = AsyncMock(return_value=localized)
+    asyncio.run(plugin.handle_dragon_king_schedule(AsyncMock()))
+    plugin._upsert_dragon_king_daily.assert_awaited_once()
+    group, day, user, name, total, streak = (
+        plugin._upsert_dragon_king_daily.await_args.args
+    )
+    assert (group, user, name, total, streak) == (-1, 42, "Alice", 25, expected_streak)
+    plugin._query_dragon_king_daily.assert_awaited_once_with(
+        -1, day - plugin.datetime.timedelta(days=1)
+    )
+    assert localized.send_message.await_count == int(notify)
