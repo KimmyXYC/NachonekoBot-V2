@@ -83,9 +83,11 @@ function showGroups() {
         (g) =>
           '<button class="row group" data-id="' +
           g.id +
-          '"><span class="avatar">' +
-          esc(Array.from(g.title)[0] || "#") +
-          '</span><span class="name">' +
+          '">' +
+          (g.avatar
+            ? '<img class="avatar" alt="" src="' + esc(g.avatar) + '">'
+            : '<span class="avatar" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a7 6 0 0 1 14 0v1M16 5q6 3 0 6m2 3q4 1 4 6"/></svg></span>') +
+          '<span class="name">' +
           esc(g.title) +
           "<small>" +
           g.id +
@@ -205,7 +207,7 @@ function settings(s) {
     '<p>修改后立即保存，同步至群内设置。</p><div class="card">' +
     select("群组语言", "language", s.languages, s.language) +
     (s.cutoff != null
-      ? select("统计日分界 · 上海时间", "cutoff", hours, s.cutoff)
+      ? select("统计日分界 · 北京时间", "cutoff", hours, s.cutoff)
       : "") +
     "</div>" +
     switches("插件开关", "plugin", s.plugins) +
@@ -262,7 +264,7 @@ function leaderboard(data) {
     "</b></span><span>" +
     (dragon
       ? "历届龙王"
-      : periods[period] + "<small>每日 " + data.cutoff + ":00 分界</small>") +
+      : periods[period] + "<small>北京时间每日 " + data.cutoff + ":00 分界</small>") +
     "</span></div>" +
     (rows
       ? '<div class="card">' + rows + "</div><p>最多展示前 100 名</p>"
@@ -353,20 +355,20 @@ async function detail(refresh = false) {
       if (v === version) settings(s);
       return;
     }
-    if (refresh || !group.enabled) {
+    if (refresh || !group.boards) {
       const info = await api(base + "overview");
       if (v !== version) return;
       Object.assign(group, info);
     }
     const available = Object.entries(labels).filter(([key]) =>
-      group.enabled.includes(key === "stickers" ? "sticker_stats" : "stats"),
+      group.boards.includes(key),
     );
     if (!available.length) {
       main.innerHTML =
         heading() +
         empty(
           "统计未开启",
-          "管理员可在「管理」中开启发言统计或表情包使用统计。",
+          "请在「管理」中开启发言统计及对应定时任务，或开启表情包使用统计。",
         );
       return;
     }
