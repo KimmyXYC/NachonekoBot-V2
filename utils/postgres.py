@@ -20,6 +20,7 @@ class AsyncPostgresDB:
         self.user = BotConfig["database"]["user"]
         self.password = BotConfig["database"]["password"]
         self.conn = None
+        self._plugin_defaults: dict[str, bool] = {}
 
     async def connect(self):
         """
@@ -274,12 +275,17 @@ class AsyncPostgresDB:
             logger.error(f"Error setting user language for user {user_id}: {e}")
             return False
 
-    async def ensure_plugin_column(self, plugin_name: str):
-        """
-        Ensure a boolean column exists for the plugin in the setting table, default TRUE.
-        Column name is derived from plugin __plugin_name__.
-        """
+    def _add_plugin_column_sql(self, column: str) -> str:
+        default = "TRUE" if self._plugin_defaults.get(column, True) else "FALSE"
+        return (
+            f'ALTER TABLE setting ADD COLUMN IF NOT EXISTS "{column}" '
+            f"BOOLEAN NOT NULL DEFAULT {default}"
+        )
+
+    async def ensure_plugin_column(self, plugin_name: str, default_enabled: bool = True):
+        """Register the fallback before database access, including on setup failure."""
         column = self._sanitize_plugin_column(plugin_name)
+        self._plugin_defaults[column] = default_enabled
         try:
             async with self.conn.acquire() as connection:
                 # Check if column exists
@@ -293,11 +299,9 @@ class AsyncPostgresDB:
                     column,
                 )
                 if not exists:
-                    await connection.execute(
-                        f'ALTER TABLE setting ADD COLUMN "{column}" BOOLEAN NOT NULL DEFAULT TRUE'
-                    )
+                    await connection.execute(self._add_plugin_column_sql(column))
                     logger.info(
-                        f"Added settings column for plugin '{plugin_name}' as '{column}' with default TRUE"
+                        f"Added settings column for plugin '{plugin_name}' as '{column}' with default {default_enabled}"
                     )
                 else:
                     logger.debug(
@@ -308,15 +312,12 @@ class AsyncPostgresDB:
             raise
 
     async def get_plugin_enabled(self, group_id: int, plugin_name: str) -> bool:
-        """
-        Get whether the plugin is enabled in the given group. Defaults to True if row/column missing.
-        Also ensures the group row exists.
-        """
+        """Use the plugin default for missing or unreadable settings."""
         column = self._sanitize_plugin_column(plugin_name)
+        default = self._plugin_defaults.get(column, True)
         try:
             await self.ensure_group_row(group_id)
             async with self.conn.acquire() as connection:
-                # If column missing, treat as enabled (True)
                 exists = await connection.fetchval(
                     """
                     SELECT EXISTS (
@@ -328,22 +329,20 @@ class AsyncPostgresDB:
                 )
                 if not exists:
                     logger.warning(
-                        f"Settings column '{column}' missing; treating as enabled for plugin '{plugin_name}'"
+                        f"Settings column '{column}' missing; using default {default} for plugin '{plugin_name}'"
                     )
-                    return True
+                    return default
                 val = await connection.fetchval(
                     f'SELECT "{column}" FROM setting WHERE group_id = $1', int(group_id)
                 )
                 if val is None:
-                    # Row exists but column is NULL? Treat as default True.
-                    return True
+                    return default
                 return bool(val)
         except Exception as e:
             logger.error(
                 f"Error getting plugin enabled state for group {group_id}, plugin '{plugin_name}': {e}"
             )
-            # Fail-open to avoid breaking bot functionality
-            return True
+            return default
 
     async def set_plugin_enabled(
         self, group_id: int, plugin_name: str, enabled: bool
@@ -364,9 +363,7 @@ class AsyncPostgresDB:
                     column,
                 )
                 if not exists:
-                    await connection.execute(
-                        f'ALTER TABLE setting ADD COLUMN "{column}" BOOLEAN NOT NULL DEFAULT TRUE'
-                    )
+                    await connection.execute(self._add_plugin_column_sql(column))
                 await connection.execute(
                     f'UPDATE setting SET "{column}" = $1 WHERE group_id = $2',
                     bool(enabled),

@@ -310,11 +310,14 @@ class PluginManager:
                 # 若插件支持开关，确保 setting 表中存在对应列，并标记为可切换
                 try:
                     if getattr(module, "__toggleable__", False):
-                        await BotDatabase.ensure_plugin_column(plugin.name)
                         display_name = getattr(module, "__display_name__", plugin.name)
                         if not isinstance(display_name, str):
                             display_name = plugin.name
                         self.middleware.mark_toggleable(plugin.name, display_name)
+                        await BotDatabase.ensure_plugin_column(
+                            plugin.name,
+                            default_enabled=getattr(module, "__default_enabled__", True),
+                        )
                         logger.info(
                             f"🔧 插件 {plugin.name} 已注册为可开关，并确保 settings 列存在"
                         )
