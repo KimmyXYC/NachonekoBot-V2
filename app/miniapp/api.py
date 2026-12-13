@@ -1,0 +1,272 @@
+import asyncio
+import hmac
+import json
+import time
+from collections import OrderedDict
+from pathlib import Path
+from urllib.parse import parse_qsl
+
+from aiohttp import web
+from loguru import logger
+from telebot.asyncio_helper import ApiTelegramException
+
+from app.security.permissions import is_bot_admin
+from utils.i18n import plugin_t, supported_languages
+from utils.postgres import BotDatabase as db
+from .rankings import Rankings
+
+STATIC = Path(__file__).resolve().parents[2] / "frontend"
+
+
+def authenticate(raw, token):
+    try:
+        pairs = parse_qsl(raw, strict_parsing=True, max_num_fields=32)
+        fields = dict(pairs)
+        if len(fields) != len(pairs):
+            raise ValueError
+        signature = bytes.fromhex(fields.pop("hash"))
+        data = "\n".join(f"{k}={v}" for k, v in sorted(fields.items()))
+        secret = hmac.digest(b"WebAppData", token.encode(), "sha256")
+        if not hmac.compare_digest(
+            hmac.digest(secret, data.encode(), "sha256"), signature
+        ):
+            raise ValueError
+        if not -30 <= time.time() - int(fields["auth_date"]) <= 3600:
+            raise ValueError
+        uid = json.loads(fields["user"])["id"]
+        if type(uid) is not int or uid <= 0:
+            raise ValueError
+        return uid
+    except (KeyError, TypeError, ValueError):
+        raise web.HTTPUnauthorized() from None
+
+
+def active(member):
+    return member.status in ("creator", "administrator", "member") or (
+        member.status == "restricted" and member.is_member
+    )
+
+
+def can_manage(member):
+    return member.status == "creator" or (
+        member.status == "administrator" and bool(member.can_change_info)
+    )
+
+
+class MiniApp:
+    def __init__(self, bot, middleware, bot_id):
+        self.bot = bot
+        self.bot_id = int(bot_id)
+        self.registry = middleware
+        self.slots = asyncio.Semaphore(5)
+        self.rankings = Rankings(bot)
+        self.recent = OrderedDict()
+
+    @web.middleware
+    async def guard(self, request, handler):
+        try:
+            if request.path.startswith("/api/"):
+                request["uid"] = authenticate(
+                    request.headers.get("X-Telegram-Init-Data", ""), self.bot.token
+                )
+                # Bound Telegram fan-out per signed user.
+                key = (request["uid"], request.path == "/api/groups")
+                now = time.monotonic()
+                start, count = self.recent.pop(key, (now, 0))
+                if now - start >= 10:
+                    start, count = now, 0
+                self.recent[key] = (start, count + 1)
+                if len(self.recent) > 4096:
+                    self.recent.popitem(last=False)
+                if count >= (6 if key[1] else 30):
+                    raise web.HTTPTooManyRequests()
+            response = await handler(request)
+        except web.HTTPException:
+            raise
+        except Exception as exc:
+            logger.warning("Mini App request failed: {}", type(exc).__name__)
+            raise web.HTTPServiceUnavailable() from None
+        response.headers["Cache-Control"] = "private, no-store"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; script-src 'self' https://telegram.org; img-src 'self' data:; media-src data:; style-src 'self' 'unsafe-inline'; base-uri 'none'; object-src 'none'"
+        )
+        return response
+
+    async def access(self, gid, uid):
+        async with self.slots:
+            try:
+                async with asyncio.timeout(8):
+                    member = await self.bot.get_chat_member(gid, uid)
+                    if not active(member) or not active(
+                        await self.bot.get_chat_member(gid, self.bot_id)
+                    ):
+                        raise web.HTTPForbidden()
+                    chat = await self.bot.get_chat(gid)
+                    if chat.type not in ("group", "supergroup"):
+                        raise web.HTTPForbidden()
+                    return {
+                        "id": gid,
+                        "title": chat.title,
+                        "manage": can_manage(member) or is_bot_admin(uid),
+                    }
+            except ApiTelegramException as exc:
+                if exc.error_code in (400, 403):
+                    raise web.HTTPForbidden() from None
+                raise
+
+    async def groups(self, request):
+        offset = request.query.get("offset", "0")
+        if not offset.isdecimal() or len(offset) > 8:
+            raise web.HTTPBadRequest()
+        rows = await db.conn.fetch(
+            "SELECT group_id FROM setting WHERE group_id < 0 ORDER BY group_id DESC LIMIT 16 OFFSET $1",
+            int(offset),
+        )
+        results = await asyncio.gather(
+            *(self.access(r["group_id"], request["uid"]) for r in rows[:15]),
+            return_exceptions=True,
+        )
+        return web.json_response(
+            {
+                "groups": [item for item in results if isinstance(item, dict)],
+                "partial": any(
+                    isinstance(item, Exception)
+                    and not isinstance(item, web.HTTPForbidden)
+                    for item in results
+                ),
+                "next": int(offset) + 15 if len(rows) > 15 else None,
+                "uid": request["uid"],
+            }
+        )
+
+    async def group(self, request):
+        if len(request.match_info["gid"]) > 17:
+            raise web.HTTPBadRequest()
+        gid = int(request.match_info["gid"])
+        uid = request["uid"]
+        row = await db.conn.fetchrow("SELECT * FROM setting WHERE group_id=$1", gid)
+        if not row:
+            raise web.HTTPForbidden()
+        group = await self.access(gid, uid)
+        section = request.match_info["section"]
+        plugins = dict(self.registry.get_toggleable_plugins())
+        jobs = dict(self.registry.get_toggleable_jobs())
+        if section == "settings":
+            if not group["manage"]:
+                raise web.HTTPForbidden()
+            if request.method == "PATCH":
+                await self.update(gid, request, plugins, jobs)
+                row = await db.conn.fetchrow(
+                    "SELECT * FROM setting WHERE group_id=$1", gid
+                )
+            return web.json_response(await self.settings(gid, row, plugins, jobs))
+        if request.method != "GET":
+            raise web.HTTPMethodNotAllowed(request.method, ["GET"])
+        enabled = [
+            k for k in ("stats", "sticker_stats") if k in plugins and row.get(k) is True
+        ]
+        if section == "overview":
+            return web.json_response({**group, "enabled": enabled})
+        if section not in ("speech", "dragon", "stickers"):
+            raise web.HTTPNotFound()
+        if ("sticker_stats" if section == "stickers" else "stats") not in enabled:
+            raise web.HTTPForbidden()
+        return web.json_response(
+            await self.rankings.read(gid, uid, section, request.query)
+        )
+
+    async def settings(self, gid, row, plugins, jobs):
+        states = await db.conn.fetch(
+            "SELECT job_name,enabled FROM scheduled_jobs WHERE group_id=$1", gid
+        )
+        enabled = {r["job_name"]: r["enabled"] for r in states}
+
+        def label(name, key, fallback):
+            translated = plugin_t(name, key, "zh-CN")
+            return fallback if translated == key else translated
+
+        return {
+            "plugins": [
+                {
+                    "key": k,
+                    "label": label(k, "meta.display_name", v),
+                    "value": bool(row.get(db._sanitize_plugin_column(k))),
+                }
+                for k, v in sorted(plugins.items())
+            ],
+            "jobs": [
+                {
+                    "key": k,
+                    "label": label(k.split(".")[0], v, k),
+                    "value": enabled.get(k, False),
+                }
+                for k, v in sorted(jobs.items())
+            ],
+            "languages": supported_languages(),
+            "language": row["language"],
+            "cutoff": row.get("stats_cutoff_hour") if "stats" in plugins else None,
+        }
+
+    async def update(self, gid, request, plugins, jobs):
+        try:
+            body = await request.json()
+            kind, key, value = body["kind"], body["key"], body["value"]
+            if not isinstance(key, str):
+                raise ValueError
+        except (TypeError, ValueError, KeyError):
+            raise web.HTTPBadRequest() from None
+        if kind == "plugin" and key in plugins and type(value) is bool:
+            ok = await db.set_plugin_enabled(gid, key, value)
+        elif kind == "job" and key in jobs and type(value) is bool:
+            ok = await db.set_scheduled_job_enabled(gid, key, value)
+        elif (
+            kind == "language"
+            and isinstance(value, str)
+            and value in supported_languages()
+        ):
+            ok = await db.set_group_language(gid, value)
+        elif (
+            kind == "cutoff"
+            and "stats" in plugins
+            and type(value) is int
+            and 0 <= value < 24
+        ):
+            from plugins.stats import _set_cutoff_hour
+
+            ok = await _set_cutoff_hour(gid, value)
+        else:
+            raise web.HTTPBadRequest()
+        if not ok:
+            raise web.HTTPServiceUnavailable()
+
+    def application(self):
+        app = web.Application(middlewares=[self.guard], client_max_size=4096)
+        app.router.add_get("/api/groups", self.groups)
+        for method in ("GET", "PATCH"):
+            app.router.add_route(
+                method, r"/api/groups/{gid:-[0-9]+}/{section}", self.group
+            )
+
+        async def static(request):
+            return web.FileResponse(STATIC / (request.path[1:] or "index.html"))
+
+        for path in ("/", "/app.js", "/style.css"):
+            app.router.add_get(path, static)
+        return app
+
+
+async def start(bot, registry, bot_id, config):
+    runner = web.AppRunner(
+        MiniApp(bot, registry, bot_id).application(), access_log=None
+    )
+    await runner.setup()
+    try:
+        await web.TCPSite(
+            runner, config.get("host", "127.0.0.1"), int(config.get("port", 8088))
+        ).start()
+    except Exception:
+        await runner.cleanup()
+        raise
+    return runner

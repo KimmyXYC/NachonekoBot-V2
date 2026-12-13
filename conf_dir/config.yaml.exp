@@ -74,3 +74,10 @@ memory:
   dedupe_threshold: 0.84
   delete_match_threshold: 0.88
   intent_confidence_threshold: 0.68
+
+# Telegram Mini App. Docker 使用 0.0.0.0 并仅对宿主机回环地址映射。
+miniapp:
+  enable: false
+  host: "127.0.0.1"
+  port: 8088
+  url: "https://nekobot.nepnep.moe"

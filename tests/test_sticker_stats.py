@@ -57,14 +57,27 @@ def test_sticker_dispatch(
     )
     message = SimpleNamespace(
         chat=SimpleNamespace(id=-1, type=chat_type),
-        from_user=SimpleNamespace(id=42, is_bot=is_bot),
+        from_user=SimpleNamespace(id=42, is_bot=is_bot, first_name="Kimmy"),
         content_type=content_type,
         sender_chat=sender_chat,
-        sticker=SimpleNamespace(file_unique_id="stable", file_id="current"),
+        sticker=SimpleNamespace(
+            file_unique_id="stable",
+            file_id="current",
+            thumbnail=SimpleNamespace(file_id="preview"),
+            emoji="🌸",
+        ),
     )
     asyncio.run(middleware.dispatch_message(None, message))
     if expected:
         pool.execute.assert_awaited_once()
-        assert pool.execute.await_args.args[1:] == (-1, 42, "stable", "current")
+        assert pool.execute.await_args.args[1:] == (
+            -1,
+            42,
+            "stable",
+            "current",
+            "preview",
+            "Kimmy",
+            "🌸",
+        )
     else:
         pool.execute.assert_not_awaited()
