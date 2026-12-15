@@ -83,9 +83,15 @@ def test_group_access(monkeypatch):
             bot.get_chat.return_value.photo = NS(small_file_id="private-avatar")
             bot.get_file.return_value = NS(file_size=100, file_path="photo.jpg")
             bot.download_file.return_value = bytes.fromhex("ffd8ff")
-            data = await (await client.get("/api/groups")).json()
-            assert data["groups"][0]["avatar"].startswith("data:image/jpeg;base64,")
+            data = await (await client.get("/api/groups?refresh=1")).json()
+            avatar = data["groups"][0]["avatar"]
+            assert avatar.startswith("/api/media/")
             assert "private-avatar" not in json.dumps(data)
+            bot.get_file.assert_not_awaited()
+            avatar_resp = await client.get(avatar)
+            assert avatar_resp.status == 200
+            assert avatar_resp.content_type == "image/jpeg"
+            assert await avatar_resp.read() == bytes.fromhex("ffd8ff")
             bot.get_file.assert_awaited_once_with("private-avatar")
             # Both rankings stay accessible even when no scheduled jobs are enabled.
             pool.fetch.return_value = []
@@ -407,3 +413,107 @@ def test_optional_setting_descriptions(monkeypatch):
         "stats.daily_stats": None,
         "stats.dragon_king": "只控制通知",
     }
+
+
+def test_groups_discovery_caching_short_circuit_and_budget(monkeypatch):
+    from telebot.asyncio_helper import ApiTelegramException
+
+    monkeypatch.setattr("app.miniapp.api.is_bot_admin", lambda uid: False)
+    pool = AsyncMock()
+    monkeypatch.setattr(db, "conn", pool)
+    # -1: active group both users are in
+    # -2: user 42 is not in, so bot/chat must not be queried
+    # -3: bot was kicked (403), cached dead across users
+    pool.fetch.return_value = [{"group_id": -1}, {"group_id": -2}, {"group_id": -3}]
+
+    bot = AsyncMock(token="test-token")
+
+    def fake_member(gid, uid):
+        if gid == -3:
+            raise ApiTelegramException(
+                "getChatMember",
+                NS(status_code=403, text=""),
+                {"error_code": 403, "description": "Forbidden: bot was kicked"},
+            )
+        if gid == -2 and uid == 42:
+            return NS(status="left")
+        return NS(status="member", can_change_info=False)
+
+    bot.get_chat_member.side_effect = fake_member
+    bot.get_chat.side_effect = lambda gid: NS(type="group", title=f"g{gid}")
+
+    service = MiniApp(bot, PluginMiddleware(), 99)
+
+    async def run():
+        async with TestClient(TestServer(service.application())) as client:
+            client.session.headers["X-Telegram-Init-Data"] = signed(uid=42)
+            first = await (await client.get("/api/groups")).json()
+            assert first["groups"] == [{"id": -1, "title": "g-1", "manage": False}]
+            assert first["next"] is None
+            # -2 only checked user 42 (not bot 99, not get_chat); -3 marked dead.
+            assert bot.get_chat_member.await_args_list.count(((-2, 99), {})) == 0
+            assert bot.get_chat.await_count == 1
+
+            # Repeat for user 42 hits member_cache with zero Telegram calls.
+            calls_before = bot.get_chat_member.await_count
+            cached = await (await client.get("/api/groups")).json()
+            assert cached["groups"] == first["groups"]
+            assert bot.get_chat_member.await_count == calls_before
+
+            # Different user 77 skips dead -3 completely and reuses cached chat metadata for -1.
+            client.session.headers["X-Telegram-Init-Data"] = signed(uid=77)
+            bot.get_chat_member.reset_mock()
+            bot.get_chat.reset_mock()
+            other = await (await client.get("/api/groups")).json()
+            assert [g["id"] for g in other["groups"]] == [-1, -2]
+            checked_gids = {
+                call.args[0] for call in bot.get_chat_member.await_args_list
+            }
+            assert -3 not in checked_gids
+            # -1 reused cached chat info (only 1 get_chat call for -2, none for -1).
+            assert [call.args[0] for call in bot.get_chat.await_args_list] == [-2]
+
+            # Explicit refresh re-checks dead -3 as well.
+            bot.get_chat_member.reset_mock()
+            await client.get("/api/groups?refresh=1")
+            refreshed_gids = {
+                call.args[0] for call in bot.get_chat_member.await_args_list
+            }
+            assert -3 in refreshed_gids
+
+    asyncio.run(run())
+
+
+def test_groups_live_budget_pagination(monkeypatch):
+    monkeypatch.setattr("app.miniapp.api.is_bot_admin", lambda uid: False)
+    monkeypatch.setattr("app.miniapp.api.GROUPS_LIVE_BUDGET", 2)
+    pool = AsyncMock()
+    monkeypatch.setattr(db, "conn", pool)
+    all_rows = [{"group_id": -i} for i in range(1, 6)]
+    pool.fetch.side_effect = lambda sql, limit, offset: all_rows[
+        offset : offset + limit
+    ]
+
+    bot = AsyncMock(token="test-token")
+    bot.get_chat_member.return_value = NS(status="member", can_change_info=False)
+    bot.get_chat.side_effect = lambda gid: NS(type="group", title=f"g{gid}")
+
+    service = MiniApp(bot, PluginMiddleware(), 99)
+
+    async def run():
+        async with TestClient(TestServer(service.application())) as client:
+            client.session.headers["X-Telegram-Init-Data"] = signed(uid=42)
+            p1 = await (await client.get("/api/groups")).json()
+            assert len(p1["groups"]) == 2 and p1["next"] == 2
+            p2 = await (await client.get("/api/groups?offset=2")).json()
+            assert len(p2["groups"]) == 2 and p2["next"] == 4
+            p3 = await (await client.get("/api/groups?offset=4")).json()
+            assert len(p3["groups"]) == 1 and p3["next"] is None
+
+            # Once cached, all 5 groups come back in a single HTTP request!
+            bot.get_chat_member.reset_mock()
+            full = await (await client.get("/api/groups")).json()
+            assert len(full["groups"]) == 5 and full["next"] is None
+            bot.get_chat_member.assert_not_awaited()
+
+    asyncio.run(run())

@@ -14,9 +14,12 @@ let mode = "member",
   user,
   page = 0,
   version = 0,
+  groupsVersion = 0,
   saving = false;
 let partial = false,
   loading = false;
+const defaultAvatar =
+  '<span class="avatar" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a7 6 0 0 1 14 0v1M16 5q6 3 0 6m2 3q4 1 4 6"/></svg></span>';
 const esc = (value) =>
   String(value).replace(
     /[&<>"']/g,
@@ -85,8 +88,10 @@ function showGroups() {
           g.id +
           '">' +
           (g.avatar
-            ? '<img class="avatar" alt="" src="' + esc(g.avatar) + '">'
-            : '<span class="avatar" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a7 6 0 0 1 14 0v1M16 5q6 3 0 6m2 3q4 1 4 6"/></svg></span>') +
+            ? '<img class="avatar" alt="" decoding="async" src="' +
+              esc(g.avatar) +
+              '">'
+            : defaultAvatar) +
           '<span class="name">' +
           esc(g.title) +
           "<small>" +
@@ -106,7 +111,7 @@ function showGroups() {
           )) +
     (partial ? "<p>部分群组未能核验，请稍后刷新。</p>" : "");
 }
-async function loadGroups() {
+async function loadGroups(forceRefresh = false) {
   if (!tg?.initData) {
     main.innerHTML = empty(
       "请在 Telegram 内打开",
@@ -114,29 +119,31 @@ async function loadGroups() {
     );
     return;
   }
-  const v = ++version;
+  const gv = ++groupsVersion;
   groups = [];
   partial = false;
   loading = true;
-  showGroups();
+  if (!group) showGroups();
   let cursor;
   try {
     do {
-      const result = await api(cursor ? "?offset=" + cursor : "");
-      if (v !== version) return;
+      const params = [];
+      if (cursor) params.push("offset=" + cursor);
+      if (forceRefresh) params.push("refresh=1");
+      const result = await api(params.length ? "?" + params.join("&") : "");
+      if (gv !== groupsVersion) return;
       uid = result.uid;
       groups.push(...result.groups);
       partial ||= result.partial;
       cursor = result.next;
       loading = !!cursor;
-      showGroups();
-      if (cursor) await new Promise((resolve) => setTimeout(resolve, 1800));
-    } while (cursor && v === version);
+      if (!group) showGroups();
+    } while (cursor && gv === groupsVersion);
   } catch (e) {
-    if (v === version) {
+    if (gv === groupsVersion) {
       loading = false;
       partial = true;
-      groups.length ? showGroups() : fail(e);
+      if (!group) groups.length ? showGroups() : fail(e);
     }
   }
 }
@@ -150,7 +157,7 @@ function go(next) {
     b.setAttribute("aria-pressed", String(b.dataset.mode === mode)),
   );
   window.scrollTo(0, 0);
-  if (!groups.length || loading || partial) loadGroups();
+  if (!loading && (!groups.length || partial)) loadGroups(false);
   else showGroups();
 }
 const options = (values, selected) =>
@@ -375,7 +382,12 @@ main.addEventListener(
   "error",
   (e) => {
     const el = e.target;
-    if (!el.isConnected || !el.matches?.(".tile img, .tile video")) return;
+    if (!el.isConnected) return;
+    if (el.matches?.(".group img.avatar")) {
+      el.outerHTML = defaultAvatar;
+      return;
+    }
+    if (!el.matches?.(".tile img, .tile video")) return;
     if (
       el.tagName === "IMG" &&
       el.dataset.kind !== "image" &&
@@ -461,7 +473,7 @@ async function detail(refresh = false) {
   }
 }
 function refresh() {
-  if (!saving) group ? detail(true) : loadGroups();
+  if (!saving) group ? detail(true) : loadGroups(true);
 }
 document.querySelector("#refresh").onclick = refresh;
 tabs.forEach((btn) => (btn.onclick = () => go(btn.dataset.mode)));

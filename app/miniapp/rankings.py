@@ -223,6 +223,18 @@ class Rankings:
                 self.media_handles.popitem(last=False)
         return media_key
 
+    def register_file_media(self, file_id: str, uid: int) -> str | None:
+        media_key = hmac.digest(
+            self.media_secret, f"file:{file_id}".encode(), "sha256"
+        )[:12].hex()
+        if self._is_missing(media_key) or self._is_missing(file_id):
+            return None
+        self.media_handles[media_key] = (None, file_id)
+        self.media_handles.move_to_end(media_key)
+        while len(self.media_handles) > MAX_MEDIA_HANDLES:
+            self.media_handles.popitem(last=False)
+        return f"/api/media/{self.sign_media(media_key, uid)}"
+
     def sign_media(self, media_key: str, uid: int) -> str:
         exp = (int(time.time()) // MEDIA_TOKEN_BUCKET + 2) * MEDIA_TOKEN_BUCKET
         sig = hmac.digest(
