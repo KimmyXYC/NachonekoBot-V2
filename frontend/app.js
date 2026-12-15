@@ -273,8 +273,8 @@ function leaderboard(data) {
         ))
   );
 }
-function stickers(data) {
-  const opts = data.users
+function stickers(data, users) {
+  const opts = users
     .filter((u) => u.user_id !== uid)
     .map(
       (u) =>
@@ -301,13 +301,22 @@ function stickers(data) {
     );
   const cards = data.rows
     .map((r, i) => {
+      const emoji = r.emoji || "🐾";
       const media = !r.src
-        ? '<span class="emoji">' + esc(r.emoji || "🐾") + "</span>"
-        : r.src.startsWith("data:video")
-          ? '<video muted autoplay loop playsinline src="' +
+        ? '<span class="emoji">' + esc(emoji) + "</span>"
+        : r.kind === "video" || r.src.startsWith("data:video")
+          ? '<video class="pending" muted autoplay loop playsinline data-emoji="' +
+            esc(emoji) +
+            '" src="' +
             esc(r.src) +
             '"></video>'
-          : '<img alt="贴纸" src="' + esc(r.src) + '">';
+          : '<img class="pending" alt="贴纸" decoding="async" data-emoji="' +
+            esc(emoji) +
+            '"' +
+            (r.kind ? ' data-kind="' + esc(r.kind) + '"' : "") +
+            ' src="' +
+            esc(r.src) +
+            '">';
       return (
         '<div class="tile"><span class="rank">' +
         (page * 12 + i + 1) +
@@ -342,6 +351,51 @@ function stickers(data) {
       : "")
   );
 }
+function emojiFallback(el) {
+  const span = document.createElement("span");
+  span.className = "emoji";
+  span.textContent = el.dataset.emoji || "🐾";
+  el.replaceWith(span);
+}
+main.addEventListener(
+  "load",
+  (e) => {
+    if (e.target.matches?.(".tile img")) e.target.classList.remove("pending");
+  },
+  true,
+);
+main.addEventListener(
+  "loadeddata",
+  (e) => {
+    if (e.target.matches?.(".tile video")) e.target.classList.remove("pending");
+  },
+  true,
+);
+main.addEventListener(
+  "error",
+  (e) => {
+    const el = e.target;
+    if (!el.isConnected || !el.matches?.(".tile img, .tile video")) return;
+    if (
+      el.tagName === "IMG" &&
+      el.dataset.kind !== "image" &&
+      el.getAttribute("src")?.startsWith("/api/media/")
+    ) {
+      const video = document.createElement("video");
+      video.className = "pending";
+      video.muted = true;
+      video.autoplay = true;
+      video.loop = true;
+      video.playsInline = true;
+      video.dataset.emoji = el.dataset.emoji || "🐾";
+      video.src = el.getAttribute("src");
+      el.replaceWith(video);
+      return;
+    }
+    emojiFallback(el);
+  },
+  true,
+);
 async function detail(refresh = false) {
   const v = ++version;
   tg?.BackButton?.show();
@@ -358,6 +412,7 @@ async function detail(refresh = false) {
       const info = await api(base + "overview");
       if (v !== version) return;
       Object.assign(group, info);
+      if (refresh) group.stickerUsers = null;
     }
     const available = Object.entries(labels).filter(([key]) =>
       group.boards.includes(key),
@@ -379,16 +434,28 @@ async function detail(refresh = false) {
         ? buttons(Object.entries(periods), period, "period")
         : "");
     main.innerHTML = top + "<p>正在读取排行榜…</p>";
+    const needUsers = section === "stickers" && !group.stickerUsers;
     const result = await api(
       base +
         section +
         (section === "stickers"
-          ? "?user=" + user + "&page=" + page
+          ? "?user=" + user + "&page=" + page + (needUsers ? "" : "&users=0")
           : "?period=" + period),
     );
-    if (v === version)
+    if (v === version) {
+      if (section === "stickers" && Array.isArray(result.users))
+        group.stickerUsers = result.users;
       main.innerHTML =
-        top + (section === "stickers" ? stickers(result) : leaderboard(result));
+        top +
+        (section === "stickers"
+          ? stickers(result, group.stickerUsers || [])
+          : leaderboard(result));
+      if (section === "stickers")
+        main.querySelectorAll(".tile img.pending").forEach((img) => {
+          if (img.complete && img.naturalWidth > 0)
+            img.classList.remove("pending");
+        });
+    }
   } catch (e) {
     if (v === version) fail(e);
   }

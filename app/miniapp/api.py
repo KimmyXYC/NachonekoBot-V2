@@ -65,12 +65,25 @@ class MiniApp:
     @web.middleware
     async def guard(self, request, handler):
         try:
-            if request.path.startswith("/api/"):
+            if request.path.startswith("/api/media/"):
+                verified = self.rankings.verify_media(
+                    request.path.removeprefix("/api/media/")
+                )
+                if verified is None:
+                    raise web.HTTPForbidden()
+                request["media_key"], request["uid"] = verified
+                bucket, limit = "media", 120
+            elif request.path.startswith("/api/"):
                 request["uid"] = authenticate(
                     request.headers.get("X-Telegram-Init-Data", ""), self.bot.token
                 )
+                is_groups = request.path == "/api/groups"
+                bucket, limit = ("groups", 6) if is_groups else ("api", 30)
+            else:
+                bucket = None
+            if bucket is not None:
                 # Bound Telegram fan-out per signed user.
-                key = (request["uid"], request.path == "/api/groups")
+                key = (request["uid"], bucket)
                 now = time.monotonic()
                 start, count = self.recent.pop(key, (now, 0))
                 if now - start >= 10:
@@ -78,7 +91,7 @@ class MiniApp:
                 self.recent[key] = (start, count + 1)
                 if len(self.recent) > 4096:
                     self.recent.popitem(last=False)
-                if count >= (6 if key[1] else 30):
+                if count >= limit:
                     raise web.HTTPTooManyRequests()
             response = await handler(request)
         except web.HTTPException:
@@ -86,24 +99,34 @@ class MiniApp:
         except Exception as exc:
             logger.warning("Mini App request failed: {}", type(exc).__name__)
             raise web.HTTPServiceUnavailable() from None
-        response.headers["Cache-Control"] = "private, no-store"
+        response.headers.setdefault("Cache-Control", "private, no-store")
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; script-src 'self' https://telegram.org; img-src 'self' data:; media-src data:; style-src 'self' 'unsafe-inline'; base-uri 'none'; object-src 'none'"
+            "default-src 'self'; script-src 'self' https://telegram.org; img-src 'self' data:; media-src 'self' data:; style-src 'self' 'unsafe-inline'; base-uri 'none'; object-src 'none'"
         )
         return response
 
-    async def access(self, gid, uid, *, with_avatar=False):
+    async def access(self, gid, uid, *, with_avatar=False, eager=False):
         async with self.slots:
             try:
                 async with asyncio.timeout(8):
-                    member = await self.bot.get_chat_member(gid, uid)
-                    if not active(member) or not active(
-                        await self.bot.get_chat_member(gid, self.bot_id)
-                    ):
-                        raise web.HTTPForbidden()
-                    chat = await self.bot.get_chat(gid)
+                    if eager:
+                        member, bot_member, chat = await asyncio.gather(
+                            self.bot.get_chat_member(gid, uid),
+                            self.bot.get_chat_member(gid, self.bot_id),
+                            self.bot.get_chat(gid),
+                        )
+                        if not active(member) or not active(bot_member):
+                            raise web.HTTPForbidden()
+                    else:
+                        member, bot_member = await asyncio.gather(
+                            self.bot.get_chat_member(gid, uid),
+                            self.bot.get_chat_member(gid, self.bot_id),
+                        )
+                        if not active(member) or not active(bot_member):
+                            raise web.HTTPForbidden()
+                        chat = await self.bot.get_chat(gid)
                     if chat.type not in ("group", "supergroup"):
                         raise web.HTTPForbidden()
                     result = {
@@ -119,6 +142,35 @@ class MiniApp:
                 if exc.error_code in (400, 403):
                     raise web.HTTPForbidden() from None
                 raise
+
+    async def media(self, request):
+        media_key = request["media_key"]
+        etag = f'"{media_key}"'
+        if (
+            request.headers.get("If-None-Match") == etag
+            and self.rankings._cache_get(media_key) is not None
+        ):
+            return web.Response(
+                status=304,
+                headers={
+                    "Cache-Control": "private, max-age=600, immutable",
+                    "ETag": etag,
+                },
+            )
+        media = await self.rankings.resolve_media(media_key)
+        if media is None:
+            return web.Response(
+                status=404, headers={"Cache-Control": "private, max-age=60"}
+            )
+        mime, data = media
+        return web.Response(
+            body=data,
+            content_type=mime,
+            headers={
+                "Cache-Control": "private, max-age=600, immutable",
+                "ETag": etag,
+            },
+        )
 
     async def groups(self, request):
         offset = request.query.get("offset", "0")
@@ -156,7 +208,7 @@ class MiniApp:
         row = await db.conn.fetchrow("SELECT * FROM setting WHERE group_id=$1", gid)
         if not row:
             raise web.HTTPForbidden()
-        group = await self.access(gid, uid)
+        group = await self.access(gid, uid, eager=True)
         section = request.match_info["section"]
         plugins = dict(self.registry.get_toggleable_plugins())
         jobs = dict(self.registry.get_toggleable_jobs())
@@ -261,6 +313,7 @@ class MiniApp:
     def application(self):
         app = web.Application(middlewares=[self.guard], client_max_size=4096)
         app.router.add_get("/api/groups", self.groups)
+        app.router.add_get(r"/api/media/{token}", self.media)
         for method in ("GET", "PATCH"):
             app.router.add_route(
                 method, r"/api/groups/{gid:-[0-9]+}/{section}", self.group

@@ -81,3 +81,11 @@ def test_sticker_dispatch(
         )
     else:
         pool.execute.assert_not_awaited()
+
+
+def test_setup_database_creates_ranking_index():
+    pool = AsyncMock()
+    asyncio.run(sticker_stats.setup_database(pool))
+    sql = "\n".join(call.args[0] for call in pool.execute.await_args_list)
+    assert "idx_sticker_stats_group_user_count" in sql
+    assert "(group_id, user_id, count DESC, file_unique_id)" in sql

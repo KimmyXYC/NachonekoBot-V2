@@ -301,6 +301,18 @@ select {
   font-size: 34px;
   margin: 3px 0 8px;
 }
+.tile img.pending,
+.tile video.pending {
+  border-radius: 14px;
+  background: var(--line);
+  color: transparent;
+  animation: pulse 1.2s ease-in-out infinite;
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
 .pages {
   justify-content: space-between;
   margin-top: 12px;

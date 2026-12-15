@@ -138,37 +138,172 @@ def test_reload_clears_stale_features():
 def test_sticker_ranking_scope_and_media(monkeypatch):
     pool = AsyncMock()
     monkeypatch.setattr(db, "conn", pool)
+    row = {
+        "file_unique_id": "uniq-1",
+        "thumbnail_id": "expired",
+        "file_id": "private-file-id",
+        "emoji": "🐾",
+        "count": 2,
+        "total": 30,
+        "distinct_count": 13,
+    }
     pool.fetch.side_effect = [
         [{"user_id": 17, "name": "Kimmy"}],
-        [
-            {
-                "thumbnail_id": "expired",
-                "file_id": "private-file-id",
-                "emoji": "🐾",
-                "count": 2,
-                "total": 30,
-                "distinct_count": 13,
-            }
-        ],
+        [row],
+        [row],
     ]
-    bot = AsyncMock()
+    bot = AsyncMock(token="test-token")
     bot.get_file.side_effect = [
         RuntimeError("stale thumbnail"),
         NS(file_size=10, file_path="private-path"),
     ]
     bot.download_file.return_value = b"RIFF0000WEBP"
     service = MiniApp(bot, PluginMiddleware(), 99)
-    result = asyncio.run(
-        service.rankings.read(-100, 42, "stickers", {"page": "1", "user": "17"})
-    )
-    assert [call.args[0] for call in bot.get_file.await_args_list] == [
-        "expired",
-        "private-file-id",
-    ]
-    assert pool.fetch.await_args.args[1:] == (-100, 17, 12)
-    assert result["total"] == 30 and result["distinct"] == 13
-    assert result["rows"][0]["src"].startswith("data:image/webp;base64,")
-    assert "private" not in json.dumps(result)
+
+    async def run():
+        result = await service.rankings.read(
+            -100, 42, "stickers", {"page": "1", "user": "17"}
+        )
+        # Ranking response must not block on Telegram media downloads.
+        bot.get_file.assert_not_awaited()
+        assert pool.fetch.await_args.args[1:] == (-100, 17, 12)
+        assert result["total"] == 30 and result["distinct"] == 13
+        src = result["rows"][0]["src"]
+        assert src.startswith("/api/media/")
+        assert "private" not in json.dumps(result)
+        assert "uniq-1" not in json.dumps(result)
+
+        async with TestClient(TestServer(service.application())) as client:
+            resp = await client.get(src)
+            assert resp.status == 200
+            assert resp.content_type == "image/webp"
+            assert "max-age=600" in resp.headers["Cache-Control"]
+            assert await resp.read() == b"RIFF0000WEBP"
+            assert [call.args[0] for call in bot.get_file.await_args_list] == [
+                "expired",
+                "private-file-id",
+            ]
+
+            # Cached on server: no duplicate Telegram calls, supports ETag 304.
+            etag = resp.headers["ETag"]
+            cached_resp = await client.get(src, headers={"If-None-Match": etag})
+            assert cached_resp.status == 304
+            assert bot.get_file.await_count == 2
+
+            # Subsequent pagination with users=0 skips the group-wide users query and exposes cached kind.
+            second = await service.rankings.read(
+                -100, 42, "stickers", {"page": "1", "user": "17", "users": "0"}
+            )
+            assert "users" not in second
+            assert second["rows"][0]["kind"] == "image"
+            assert second["rows"][0]["src"] == src
+
+    asyncio.run(run())
+
+
+def test_media_token_security_and_negative_cache(monkeypatch):
+    pool = AsyncMock()
+    monkeypatch.setattr(db, "conn", pool)
+    row = {
+        "file_unique_id": "broken-tgs",
+        "thumbnail_id": None,
+        "file_id": "tgs-file-id",
+        "emoji": "✨",
+        "count": 5,
+        "total": 5,
+        "distinct_count": 1,
+    }
+    pool.fetch.side_effect = [[{"user_id": 42, "name": "Kimmy"}], [row], [row]]
+    bot = AsyncMock(token="test-token")
+    bot.get_file.return_value = NS(file_size=10, file_path="anim.tgs")
+    bot.download_file.return_value = b"\x1f\x8bnot-supported"
+    service = MiniApp(bot, PluginMiddleware(), 99)
+
+    async def run():
+        async with TestClient(TestServer(service.application())) as client:
+            for bad in ("invalid", "a.b.c.d", "0" * 24 + ".42.9999999999." + "0" * 32):
+                assert (await client.get(f"/api/media/{bad}")).status == 403
+
+            first = await service.rankings.read(-100, 42, "stickers", {})
+            src = first["rows"][0]["src"]
+            assert (await client.get(src)).status == 404
+            assert bot.get_file.await_count == 1
+
+            # Negative cache prevents repeated Telegram downloads.
+            assert (await client.get(src)).status == 404
+            assert bot.get_file.await_count == 1
+
+            # Next listing immediately omits src for known-unavailable media.
+            second = await service.rankings.read(-100, 42, "stickers", {"users": "0"})
+            assert second["rows"][0]["src"] is None
+
+    asyncio.run(run())
+
+
+def test_media_singleflight_unique_id_sharing_and_large_cache(monkeypatch):
+    pool = AsyncMock()
+    monkeypatch.setattr(db, "conn", pool)
+    row_user_a = {
+        "file_unique_id": "shared-webm",
+        "thumbnail_id": None,
+        "file_id": "file-id-user-a",
+        "emoji": "🎬",
+        "count": 10,
+        "total": 10,
+        "distinct_count": 1,
+    }
+    row_user_b = {
+        "file_unique_id": "shared-webm",
+        "thumbnail_id": None,
+        "file_id": "file-id-user-b",
+        "emoji": "🎬",
+        "count": 3,
+        "total": 3,
+        "distinct_count": 1,
+    }
+    pool.fetch.side_effect = [[row_user_a], [row_user_b]]
+
+    payload = b"\x1aE\xdf\xa3" + b"x" * (200 * 1024)  # >128KB video/webm
+    bot = AsyncMock(token="test-token")
+    started = asyncio.Event()
+
+    async def slow_get_file(fid):
+        started.set()
+        await asyncio.sleep(0.05)
+        return NS(file_size=len(payload), file_path="clip.webm")
+
+    bot.get_file.side_effect = slow_get_file
+    bot.download_file.return_value = payload
+    service = MiniApp(bot, PluginMiddleware(), 99)
+
+    async def run():
+        res_a = await service.rankings.read(-100, 42, "stickers", {"users": "0"})
+        token_a = res_a["rows"][0]["src"].removeprefix("/api/media/")
+        media_key, _ = service.rankings.verify_media(token_a)
+
+        # Concurrent requests coalesce into one Telegram download.
+        m1, m2 = await asyncio.gather(
+            service.rankings.resolve_media(media_key),
+            service.rankings.resolve_media(media_key),
+        )
+        assert m1 == ("video/webm", payload)
+        assert m2 == ("video/webm", payload)
+        assert bot.get_file.await_count == 1
+
+        # Different user with same file_unique_id hits cache and gets kind="video".
+        res_b = await service.rankings.read(
+            -100, 99, "stickers", {"user": "18", "users": "0"}
+        )
+        assert res_b["rows"][0]["kind"] == "video"
+        token_b = res_b["rows"][0]["src"].removeprefix("/api/media/")
+        media_key_b, _ = service.rankings.verify_media(token_b)
+        assert await service.rankings.resolve_media(media_key_b) == (
+            "video/webm",
+            payload,
+        )
+        assert bot.get_file.await_count == 1
+
+    asyncio.run(run())
 
 
 @pytest.fixture

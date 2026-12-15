@@ -30,6 +30,10 @@ async def setup_database(conn_pool):
         ADD COLUMN IF NOT EXISTS display_name TEXT,
         ADD COLUMN IF NOT EXISTS emoji TEXT
     """)
+    await conn_pool.execute("""
+        CREATE INDEX IF NOT EXISTS idx_sticker_stats_group_user_count
+        ON sticker_stats (group_id, user_id, count DESC, file_unique_id)
+    """)
 
 
 async def record_sticker(bot, message: types.Message):
